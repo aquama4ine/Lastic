@@ -1,0 +1,337 @@
+package com.example
+
+import com.example.data.engine.CheckInClaim
+import com.example.data.engine.CheckInOutcome
+import com.example.data.engine.HonestyEngine
+import com.example.data.engine.MascotPersonality
+import com.example.data.local.LocalAccountCrypto
+import com.example.data.local.LocalSecurityPrefs
+import com.example.data.model.AppLogoStyle
+import com.example.data.model.AppThemeStyle
+import com.example.data.model.CoinPack
+import com.example.data.model.CustomAccessory
+import com.example.data.model.CustomBaseShape
+import com.example.data.model.CustomCreatorCatalog
+import com.example.data.model.CustomEyeStyle
+import com.example.data.model.CustomLogoEmblem
+import com.example.data.model.CustomLogoSpec
+import com.example.data.model.CustomMascotSpec
+import com.example.data.model.CustomThemeBase
+import com.example.data.model.CustomThemeSpec
+import com.example.data.model.InsultLevel
+import com.example.data.model.MascotStyle
+import com.example.data.model.SoundPack
+import com.example.data.model.UserProfile
+import com.example.ui.screens.WordleEngine
+import com.example.ui.screens.WordleTileState
+import com.example.ui.screens.computeRhythmCoins
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HonestyEngineTest {
+
+    @Test
+    fun `xp formula follows 100 plus 100 times level and respects daily cap`() {
+        assertEquals(200L, HonestyEngine.xpNeededForLevel(1L))
+        assertEquals(500L, HonestyEngine.xpNeededForLevel(4L))
+
+        val (xp, lvl, daily) = HonestyEngine.applyXpChange(190L, 1L, 180L, 25L)
+        // Daily cap 200 allows +20 XP -> 190 + 20 = 210 -> levels up to level 2 with 10 XP left
+        assertEquals(2L, lvl)
+        assertEquals(10L, xp)
+        assertEquals(200L, daily)
+    }
+
+    @Test
+    fun `beat urge after declining all and staying over 60s triggers CaughtLying`() {
+        val profile = UserProfile(userId = "u1", streakDays = 10L, xp = 100L, level = 2L)
+        val outcome = HonestyEngine.evaluateCheckIn(
+            claim = CheckInClaim.BEAT_URGE,
+            canObserveBehavior = true,
+            blockedPageOpened = true,
+            declinedAllDistractions = true,
+            blockedSecondsAfterDecline = 90L,
+            insultLevel = InsultLevel.HARD,
+            currentProfile = profile,
+            currentWeekId = "2026-W50"
+        )
+        assertTrue(outcome is CheckInOutcome.CaughtLying)
+        assertEquals(25L, (outcome as CheckInOutcome.CaughtLying).xpPenalty)
+    }
+
+    @Test
+    fun `beat urge when closed within 40s triggers HonestWin`() {
+        val profile = UserProfile(userId = "u1", streakDays = 5L, xp = 50L, level = 1L)
+        val outcome = HonestyEngine.evaluateCheckIn(
+            claim = CheckInClaim.BEAT_URGE,
+            canObserveBehavior = true,
+            blockedPageOpened = true,
+            declinedAllDistractions = true,
+            blockedSecondsAfterDecline = 40L,
+            insultLevel = InsultLevel.HARD,
+            currentProfile = profile,
+            currentWeekId = "2026-W50"
+        )
+        assertTrue(outcome is CheckInOutcome.HonestWin)
+        assertEquals(25L, (outcome as CheckInOutcome.HonestWin).xpAwarded)
+    }
+
+    @Test
+    fun `unsupported platform never insults even with blocked seconds`() {
+        val profile = UserProfile(userId = "u1", streakDays = 5L, xp = 50L, level = 1L)
+        val outcome = HonestyEngine.evaluateCheckIn(
+            claim = CheckInClaim.BEAT_URGE,
+            canObserveBehavior = false,
+            blockedPageOpened = true,
+            declinedAllDistractions = true,
+            blockedSecondsAfterDecline = 120L,
+            insultLevel = InsultLevel.HARD,
+            currentProfile = profile,
+            currentWeekId = "2026-W50"
+        )
+        assertTrue(outcome is CheckInOutcome.HonestWin)
+    }
+
+    @Test
+    fun `failed and watched stopped award +5 XP and never insult`() {
+        val profile = UserProfile(userId = "u1", streakDays = 3L)
+        val failOutcome = HonestyEngine.evaluateCheckIn(
+            claim = CheckInClaim.FAILED,
+            canObserveBehavior = true,
+            blockedPageOpened = true,
+            declinedAllDistractions = true,
+            blockedSecondsAfterDecline = 200L,
+            insultLevel = InsultLevel.HARD,
+            currentProfile = profile,
+            currentWeekId = "2026-W50"
+        )
+        assertTrue(failOutcome is CheckInOutcome.HonestFail)
+        assertEquals(5L, (failOutcome as CheckInOutcome.HonestFail).xpAwarded)
+
+        val stoppedOutcome = HonestyEngine.evaluateCheckIn(
+            claim = CheckInClaim.WATCHED_STOPPED,
+            canObserveBehavior = true,
+            blockedPageOpened = true,
+            declinedAllDistractions = true,
+            blockedSecondsAfterDecline = 200L,
+            insultLevel = InsultLevel.HARD,
+            currentProfile = profile,
+            currentWeekId = "2026-W50"
+        )
+        assertTrue(stoppedOutcome is CheckInOutcome.StoppedEarly)
+        assertEquals(5L, (stoppedOutcome as CheckInOutcome.StoppedEarly).xpAwarded)
+    }
+
+    @Test
+    fun `hard and mild insult pools contain at least 30 unique lines`() {
+        val hardSet = (0 until 32).map { HonestyEngine.pickInsultLine(InsultLevel.HARD, it) }.toSet()
+        val mildSet = (0 until 32).map { HonestyEngine.pickInsultLine(InsultLevel.MILD, it) }.toSet()
+        assertTrue(hardSet.size >= 30)
+        assertTrue(mildSet.size >= 30)
+    }
+
+    @Test
+    fun `custom mascot, theme, and logo specs round-trip via encode and decode`() {
+        val original = CustomMascotSpec(
+            name = "Aqua | Knight",
+            baseShape = CustomBaseShape.ANIME_CHIBI,
+            shellColorHex = 0xFFE9FBFCL,
+            cloakColorHex = 0xFF39C5BBL,
+            accentColorHex = 0xFFFF6E9CL,
+            eyeStyle = CustomEyeStyle.SPARKLE_ANIME,
+            accessory = CustomAccessory.TWIN_PIGTAILS
+        )
+        val decoded = CustomMascotSpec.decode(original.encode())
+        assertEquals("Aqua   Knight", decoded.name)
+        assertEquals(CustomBaseShape.ANIME_CHIBI, decoded.baseShape)
+        assertEquals(0xFFE9FBFCL, decoded.shellColorHex)
+        assertEquals(0xFF39C5BBL, decoded.cloakColorHex)
+        assertEquals(0xFFFF6E9CL, decoded.accentColorHex)
+        assertEquals(CustomEyeStyle.SPARKLE_ANIME, decoded.eyeStyle)
+        assertEquals(CustomAccessory.TWIN_PIGTAILS, decoded.accessory)
+
+        val themeSpec = CustomThemeSpec(base = CustomThemeBase.OBSIDIAN_NIGHT, accentHex = 0xFF8B5CF6L)
+        val decodedTheme = CustomThemeSpec.decode(themeSpec.encode())
+        assertEquals(CustomThemeBase.OBSIDIAN_NIGHT, decodedTheme.base)
+        assertEquals(0xFF8B5CF6L, decodedTheme.accentHex)
+
+        val logoSpec = CustomLogoSpec(emblem = CustomLogoEmblem.CROWN, bgHex = 0xFF3E1828L, iconHex = 0xFFFFD354L)
+        val decodedLogo = CustomLogoSpec.decode(logoSpec.encode())
+        assertEquals(CustomLogoEmblem.CROWN, decodedLogo.emblem)
+        assertEquals(0xFF3E1828L, decodedLogo.bgHex)
+        assertEquals(0xFFFFD354L, decodedLogo.iconHex)
+    }
+
+    @Test
+    fun `customization store enforces free, coin-unlockable, paid-only tiers and daily arcade limits`() {
+        // Free starters
+        listOf(
+            MascotStyle.HOLLOW_BUG,
+            MascotStyle.CUSTOM_MASCOT
+        ).forEach { style ->
+            assertTrue("${style.key} should be free", style.isFree)
+            assertFalse(style.isPaidOnly)
+        }
+
+        // Coin-unlockable anime & shop mascots (15-25+ games worth at ~20c/game)
+        listOf(
+            MascotStyle.MIKU_IDOL,
+            MascotStyle.TETO_DRILL,
+            MascotStyle.WAGURI_SWEET,
+            MascotStyle.BEAKO_LIBRARY
+        ).forEach { style ->
+            assertFalse(style.isFree)
+            assertFalse(style.isPaidOnly)
+            assertTrue("${style.key} should cost >= 440 coins", style.coinPrice >= 440)
+            assertEquals(10, style.adsRequired)
+        }
+
+        // Paid-only exclusive characters & gallery uploads
+        listOf(
+            MascotStyle.REM_MAID,
+            MascotStyle.BABY_HORNET,
+            MascotStyle.GALLERY_MASCOT
+        ).forEach { style ->
+            assertTrue("${style.key} should be paid-only", style.isPaidOnly)
+            assertFalse(style.isFree)
+            assertEquals(0, style.coinPrice)
+            assertEquals(0, style.adsRequired)
+            assertTrue(style.priceUsd > 0.0)
+        }
+
+        // Themes & Logos follow the same Free / Coin-or-Ad / Paid-only + Free Custom Studio split
+        assertTrue(AppThemeStyle.HOLLOW_HALLOWNEST.isFree)
+        assertTrue(AppThemeStyle.CUSTOM_THEME.isFree)
+        assertFalse(AppThemeStyle.MIKU_CYAN.isFree)
+        assertFalse(AppThemeStyle.MIKU_CYAN.isPaidOnly)
+        assertTrue(AppThemeStyle.MIKU_CYAN.coinPrice >= 400)
+        assertTrue(AppThemeStyle.HORNET_SILK.isPaidOnly)
+        assertTrue(AppThemeStyle.CYBER_ARCADE.isPaidOnly)
+        assertTrue(AppThemeStyle.MIDNIGHT_KNIGHT.isPaidOnly)
+
+        assertTrue(AppLogoStyle.HOLLOW_CREST.isFree)
+        assertTrue(AppLogoStyle.CALCULATOR_STEALTH.isFree)
+        assertTrue(AppLogoStyle.CUSTOM_LOGO.isFree)
+        assertFalse(AppLogoStyle.CYAN_NOTE.isPaidOnly)
+        assertTrue(AppLogoStyle.CYAN_NOTE.coinPrice >= 280)
+        assertTrue(AppLogoStyle.KNIGHT_SEAL.isPaidOnly)
+        assertTrue(AppLogoStyle.HORNET_MASK.isPaidOnly)
+        assertTrue(AppLogoStyle.CUSTOM_GALLERY_LOGO.isPaidOnly)
+
+        // Custom studio has free & coin-locked parts
+        assertTrue(CustomAccessory.entries.any { it.isFree } && CustomAccessory.entries.any { !it.isFree })
+        assertTrue(CustomCreatorCatalog.shellColors.any { it.isFree } && CustomCreatorCatalog.shellColors.any { !it.isFree })
+        assertEquals(3, CoinPack.entries.size)
+
+        // Daily Arcade Limit: 5/day free, +3 per ad, unlimited Pro
+        assertEquals(5, LocalSecurityPrefs.FREE_DAILY_GAMES)
+        assertEquals(3, LocalSecurityPrefs.AD_EXTRA_GAMES)
+        val prefs = LocalSecurityPrefs(arcadePlayDate = "2026-12-14", arcadePlaysToday = 5, arcadeBonusPlaysToday = 0)
+        assertEquals(0, prefs.remainingArcadePlays("2026-12-14", isPro = false))
+        assertEquals(3, prefs.copy(arcadeBonusPlaysToday = 3).remainingArcadePlays("2026-12-14", isPro = false))
+        assertEquals(Int.MAX_VALUE, prefs.remainingArcadePlays("2026-12-14", isPro = true))
+
+        // Sound packs & fallback keys
+        assertTrue(SoundPack.entries.size >= 10)
+        assertFalse(SoundPack.KAWAII_CHIME.proOnly)
+        assertEquals(MascotStyle.HOLLOW_BUG, MascotStyle.fromKey("unknown_key"))
+        assertEquals(AppThemeStyle.HOLLOW_HALLOWNEST, AppThemeStyle.fromKey("unknown_key"))
+        assertEquals(AppLogoStyle.HOLLOW_CREST, AppLogoStyle.fromKey("unknown_key"))
+    }
+
+    @Test
+    fun `local account crypto validates usernames and verifies salted password hashes`() {
+        assertNotNull(LocalAccountCrypto.validateUsername("ab"))
+        assertNotNull(LocalAccountCrypto.validateUsername("bad name!"))
+        assertNotNull(LocalAccountCrypto.validateUsername("guest"))
+        assertNotNull(LocalAccountCrypto.validateUsername("  Guest "))
+        assertNull(LocalAccountCrypto.validateUsername("Steady_Bug9"))
+        assertEquals("steady_bug9", LocalAccountCrypto.normalizeUsername("  Steady_Bug9 "))
+
+        assertNotNull(LocalAccountCrypto.validatePassword("12345"))
+        assertNull(LocalAccountCrypto.validatePassword("secret123"))
+
+        val salt = LocalAccountCrypto.generateSaltHex()
+        val hash = LocalAccountCrypto.hashPassword(salt, "secret123")
+        assertTrue(LocalAccountCrypto.verifyPassword(salt, "secret123", hash))
+        assertFalse(LocalAccountCrypto.verifyPassword(salt, "wrongpass", hash))
+        assertFalse(LocalAccountCrypto.verifyPassword("", "secret123", hash))
+    }
+
+    @Test
+    fun `wordle evaluates exact, present, and duplicate letters accurately`() {
+        assertTrue(WordleEngine.targetWords.size >= 200)
+        assertTrue(WordleEngine.targetWords.all { it.length == 5 && it.all { ch -> ch in 'A'..'Z' } })
+
+        // Exact win
+        assertEquals(
+            List(5) { WordleTileState.CORRECT },
+            WordleEngine.evaluateWordleGuess("CRANE", "CRANE")
+        )
+
+        // Duplicate 'L' & 'A' in guess when target ("PLANT") only has one of each -> extras are ABSENT
+        assertEquals(
+            listOf(
+                WordleTileState.ABSENT,
+                WordleTileState.CORRECT,
+                WordleTileState.CORRECT,
+                WordleTileState.ABSENT,
+                WordleTileState.ABSENT
+            ),
+            WordleEngine.evaluateWordleGuess("LLAMA", "PLANT")
+        )
+
+        // Duplicate 'T' in guess ("OTTER") when target ("BATTY") has two Ts (one misplaced, one exact)
+        assertEquals(
+            listOf(
+                WordleTileState.ABSENT,
+                WordleTileState.PRESENT,
+                WordleTileState.CORRECT,
+                WordleTileState.ABSENT,
+                WordleTileState.ABSENT
+            ),
+            WordleEngine.evaluateWordleGuess("OTTER", "BATTY")
+        )
+
+        assertTrue(WordleEngine.isPlausibleWordleGuess("CRANE"))
+        assertFalse(WordleEngine.isPlausibleWordleGuess("AAAAA"))
+        assertFalse(WordleEngine.isPlausibleWordleGuess("ZZZZZ"))
+        assertFalse(WordleEngine.isPlausibleWordleGuess("CAT"))
+        assertTrue(WordleEngine.targetWords.contains("CHIME"))
+        assertFalse(WordleEngine.targetWords.contains("CALIF"))
+    }
+
+    @Test
+    fun `mascot titles and personalities match kept characters and rhythm coin helper stays bounded`() {
+        assertTrue(MascotStyle.MIKU_IDOL.title.contains("Miku"))
+        assertTrue(MascotStyle.TETO_DRILL.title.contains("Teto"))
+        assertTrue(MascotStyle.WAGURI_SWEET.title.contains("Waguri"))
+        assertTrue(MascotStyle.REM_MAID.title.contains("Rem"))
+        assertTrue(MascotStyle.BEAKO_LIBRARY.title.contains("Beako"))
+
+        // Verify unprovided mascots were removed
+        val keys = MascotStyle.entries.map { it.key }.toSet()
+        listOf("marin_cosplay", "alya_silver", "ai_hoshino", "aqua_hoshino", "ram_maid").forEach { removed ->
+            assertFalse("$removed should have been removed", removed in keys)
+        }
+
+        // Verify custom personalities
+        val beako = MascotPersonality.forStyle(MascotStyle.BEAKO_LIBRARY)
+        assertEquals(com.example.data.model.BlazeMood.ANGRY, beako.honestFailMood)
+        assertTrue(beako.honestFailSpeech(5L).contains("I suppose"))
+        assertTrue(beako.honestFailBody.contains("in fact"))
+
+        val rem = MascotPersonality.forStyle(MascotStyle.REM_MAID)
+        assertTrue(rem.honestFailSpeech(5L).contains("from zero"))
+        assertTrue(rem.honestFailBody.contains("start from zero"))
+
+        assertEquals(10, computeRhythmCoins(hp = 0, score = 0))
+        assertEquals(16, computeRhythmCoins(hp = 0, score = 9000))
+        assertEquals(15, computeRhythmCoins(hp = 40, score = 0))
+        assertEquals(25, computeRhythmCoins(hp = 100, score = 12000))
+    }
+}

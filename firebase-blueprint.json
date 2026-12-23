@@ -1,0 +1,185 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile, goal, streak, XP, quests, settings, and calorie preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated Firebase UID matching owner" },
+        "nickname": { "type": "string", "description": "Publicly visible nickname (3-24 chars)" },
+        "adultConfirmed": { "type": "boolean", "description": "18+ age gate confirmation" },
+        "problemDuration": { "type": "string", "description": "Onboarding duration answer" },
+        "urgeTriggers": { "type": "array", "description": "Onboarding urge trigger selections" },
+        "goalsWanted": { "type": "array", "description": "Onboarding motivation selections" },
+        "goalDays": { "type": "integer", "description": "Selected streak goal in days" },
+        "streakDays": { "type": "integer", "description": "Current consecutive clean days" },
+        "bestStreakDays": { "type": "integer", "description": "Longest clean streak achieved" },
+        "lastCleanDate": { "type": "string", "description": "Last clean local YYYY-MM-DD" },
+        "xp": { "type": "integer", "description": "XP within current level" },
+        "level": { "type": "integer", "description": "Current level starting at 1" },
+        "dailyXpEarned": { "type": "integer", "description": "XP earned today capped at 200" },
+        "dailyXpDate": { "type": "string", "description": "YYYY-MM-DD for daily XP cap" },
+        "weeklyXp": { "type": "integer", "description": "XP earned this week" },
+        "urgesBeaten": { "type": "integer", "description": "Total verified urges beaten" },
+        "slipsCount": { "type": "integer", "description": "Total honest slips or lies" },
+        "stoppedEarlyCount": { "type": "integer", "description": "Total stopped-early check-ins" },
+        "honestCheckInCount": { "type": "integer", "description": "Total honest check-ins" },
+        "workoutsCompleted": { "type": "integer", "description": "Total workout tasks completed" },
+        "timeWonMinutes": { "type": "integer", "description": "Estimated minutes won back" },
+        "nightOwlUnlocked": { "type": "boolean", "description": "Beat an urge between 11 PM and 4 AM" },
+        "weeklyChestClaimedWeek": { "type": "string", "description": "ISO week ID of last chest claim" },
+        "weeklyCleanDaysMask": { "type": "integer", "description": "7-bit mask of clean days this week" },
+        "weeklyCleanWeekId": { "type": "string", "description": "ISO week ID for weekly clean quest" },
+        "dailyQuestDate": { "type": "string", "description": "YYYY-MM-DD for daily quests" },
+        "dailyQuestUrgesDone": { "type": "integer", "description": "Urges beaten today" },
+        "dailyQuestPushupsDone": { "type": "integer", "description": "Pushups done today" },
+        "dailyQuestHonestDone": { "type": "integer", "description": "Honest check-ins today" },
+        "dailyUrgeClaimed": { "type": "boolean", "description": "Daily urge quest claimed" },
+        "dailyPushupsClaimed": { "type": "boolean", "description": "Daily pushups quest claimed" },
+        "dailyHonestClaimed": { "type": "boolean", "description": "Daily honest quest claimed" },
+        "weeklyChestClaimed": { "type": "boolean", "description": "Weekly chest claimed this week" },
+        "proActive": { "type": "boolean", "description": "Pro extras active flag" },
+        "proPlan": { "type": "string", "description": "free, yearly, or monthly" },
+        "soundPack": { "type": "string", "description": "Selected sound pack key" },
+        "insultLevel": { "type": "string", "description": "OFF, MILD, or HARD" },
+        "delaySeconds": { "type": "integer", "description": "Delay gate duration 10-60s" },
+        "stoppedEarlyResetsStreak": { "type": "boolean", "description": "Whether stopped early resets streak" },
+        "leaderboardOptIn": { "type": "boolean", "description": "Show nickname on leaderboards" },
+        "caloriesEnabled": { "type": "boolean", "description": "Opt-in calorie estimation toggle" },
+        "eatingSupportFlagged": { "type": "boolean", "description": "Disordered eating support flag" },
+        "weightKg": { "type": "number", "description": "Optional body weight in kg" },
+        "caloriesBurnedToday": { "type": "integer", "description": "Estimated kcal burned today" },
+        "caloriesEatenToday": { "type": "integer", "description": "Optional meal kcal logged today" },
+        "caloriesDate": { "type": "string", "description": "YYYY-MM-DD for calorie totals" },
+        "highContrast": { "type": "boolean", "description": "Accessibility high contrast toggle" },
+        "reduceMotion": { "type": "boolean", "description": "Accessibility reduce motion toggle" },
+        "soundVolume": { "type": "number", "description": "Sound volume 0.0 to 1.0" },
+        "soundMuted": { "type": "boolean", "description": "Mute sounds toggle" },
+        "hapticsEnabled": { "type": "boolean", "description": "Haptic feedback toggle" },
+        "respectSilentMode": { "type": "boolean", "description": "Respect phone silent mode" },
+        "notifyRiskHours": { "type": "boolean", "description": "Riskiest hours reminders" },
+        "notifyQuietHours": { "type": "boolean", "description": "Quiet hours enabled" },
+        "neutralNotifications": { "type": "boolean", "description": "Neutral lock screen copy" },
+        "pinEnabled": { "type": "boolean", "description": "App PIN lock toggle" },
+        "neutralAppIcon": { "type": "boolean", "description": "Neutral app title/icon toggle" },
+        "lastAppealWeekId": { "type": "string", "description": "ISO week ID of last lie appeal" },
+        "onboardingCompleted": { "type": "boolean", "description": "Whether onboarding finished" },
+        "buddyCode": { "type": "string", "description": "Active buddy invite code if any" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": [
+        "userId", "nickname", "adultConfirmed", "goalDays", "streakDays",
+        "xp", "level", "insultLevel", "delaySeconds", "createdAt", "updatedAt"
+      ]
+    },
+    "UrgeSession": {
+      "title": "UrgeSession",
+      "description": "Privacy-safe urge session record storing counts and durations only (no URLs or content).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "startedAtMs": { "type": "integer" },
+        "localDate": { "type": "string" },
+        "hourOfDay": { "type": "integer" },
+        "tileChosen": { "type": "string" },
+        "finishedActivity": { "type": "boolean" },
+        "blockedPageOpened": { "type": "boolean" },
+        "blockedSecondsAfterDecline": { "type": "integer" },
+        "claim": { "type": "string" },
+        "verdict": { "type": "string" },
+        "xpDelta": { "type": "integer" },
+        "caloriesBurned": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "startedAtMs", "localDate", "hourOfDay", "tileChosen",
+        "finishedActivity", "blockedPageOpened", "blockedSecondsAfterDecline",
+        "claim", "verdict", "xpDelta", "caloriesBurned", "createdAt", "updatedAt"
+      ]
+    },
+    "MealLog": {
+      "title": "MealLog",
+      "description": "Optional user-logged meal estimate when Calories is enabled.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "label": { "type": "string" },
+        "calories": { "type": "integer" },
+        "localDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "label", "calories", "localDate", "createdAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Nickname-only weekly league leaderboard entry (no PII).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "nickname": { "type": "string" },
+        "rankTier": { "type": "string" },
+        "weeklyXp": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "leagueGroup": { "type": "string" },
+        "visibleOnBoard": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "nickname", "rankTier", "weeklyXp", "streakDays",
+        "leagueGroup", "visibleOnBoard", "createdAt", "updatedAt"
+      ]
+    },
+    "BuddyLink": {
+      "title": "BuddyLink",
+      "description": "Consent-based accountability buddy link sharing event counts/milestones only.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "ownerNickname": { "type": "string" },
+        "buddyUid": { "type": "string" },
+        "buddyNickname": { "type": "string" },
+        "inviteCode": { "type": "string" },
+        "status": { "type": "string" },
+        "notifySlip": { "type": "boolean" },
+        "notifyLag": { "type": "boolean" },
+        "notifyMilestones": { "type": "boolean" },
+        "notifyWeekly": { "type": "boolean" },
+        "lastEventType": { "type": "string" },
+        "lastEventText": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid", "ownerNickname", "buddyUid", "buddyNickname", "inviteCode",
+        "status", "notifySlip", "notifyLag", "notifyMilestones", "notifyWeekly",
+        "lastEventType", "lastEventText", "memberUids", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile, settings, streak, and XP document."
+    },
+    "/users/{userId}/urges/{urgeId}": {
+      "schema": { "$ref": "#/entities/UrgeSession" },
+      "description": "User-scoped urge session history (counts and durations only)."
+    },
+    "/users/{userId}/meals/{mealId}": {
+      "schema": { "$ref": "#/entities/MealLog" },
+      "description": "Optional meal estimate entries for the Calories view."
+    },
+    "/leaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Nickname-only weekly league leaderboard entries."
+    },
+    "/buddies/{linkId}": {
+      "schema": { "$ref": "#/entities/BuddyLink" },
+      "description": "Consent-based buddy accountability links."
+    }
+  }
+}

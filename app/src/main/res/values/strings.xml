@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lastic</string>
+    <string name="app_name_neutral">Focus Notes</string>
+    <string name="accessibility_service_description">Detects private/incognito browsing windows and blocked categories to trigger Lastic delay gates, lag mode, and warnings. Never stores URLs or browsing history.</string>
+</resources>

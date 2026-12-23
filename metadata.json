@@ -1,0 +1,6 @@
+{
+  "name": "Lastic",
+  "description": "Self-control companion with incognito blocking, Urge Mode, cute collectible mascots, themes, and an honesty engine.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

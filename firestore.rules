@@ -1,0 +1,331 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfileKeys(data) {
+      return data.keys().hasAll([
+          'userId', 'nickname', 'adultConfirmed', 'problemDuration', 'urgeTriggers',
+          'goalsWanted', 'goalDays', 'streakDays', 'bestStreakDays', 'lastCleanDate',
+          'xp', 'level', 'dailyXpEarned', 'dailyXpDate', 'weeklyXp',
+          'urgesBeaten', 'slipsCount', 'stoppedEarlyCount', 'honestCheckInCount',
+          'workoutsCompleted', 'timeWonMinutes', 'nightOwlUnlocked',
+          'weeklyChestClaimedWeek', 'weeklyCleanDaysMask', 'weeklyCleanWeekId',
+          'dailyQuestDate', 'dailyQuestUrgesDone', 'dailyQuestPushupsDone',
+          'dailyQuestHonestDone', 'dailyUrgeClaimed', 'dailyPushupsClaimed',
+          'dailyHonestClaimed', 'weeklyChestClaimed', 'proActive', 'proPlan',
+          'soundPack', 'insultLevel', 'delaySeconds', 'stoppedEarlyResetsStreak',
+          'leaderboardOptIn', 'caloriesEnabled', 'eatingSupportFlagged',
+          'weightKg', 'caloriesBurnedToday', 'caloriesEatenToday', 'caloriesDate',
+          'highContrast', 'reduceMotion', 'soundVolume', 'soundMuted',
+          'hapticsEnabled', 'respectSilentMode', 'notifyRiskHours',
+          'notifyQuietHours', 'neutralNotifications', 'pinEnabled',
+          'neutralAppIcon', 'lastAppealWeekId', 'onboardingCompleted',
+          'buddyCode', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'nickname', 'adultConfirmed', 'problemDuration', 'urgeTriggers',
+          'goalsWanted', 'goalDays', 'streakDays', 'bestStreakDays', 'lastCleanDate',
+          'xp', 'level', 'dailyXpEarned', 'dailyXpDate', 'weeklyXp',
+          'urgesBeaten', 'slipsCount', 'stoppedEarlyCount', 'honestCheckInCount',
+          'workoutsCompleted', 'timeWonMinutes', 'nightOwlUnlocked',
+          'weeklyChestClaimedWeek', 'weeklyCleanDaysMask', 'weeklyCleanWeekId',
+          'dailyQuestDate', 'dailyQuestUrgesDone', 'dailyQuestPushupsDone',
+          'dailyQuestHonestDone', 'dailyUrgeClaimed', 'dailyPushupsClaimed',
+          'dailyHonestClaimed', 'weeklyChestClaimed', 'proActive', 'proPlan',
+          'soundPack', 'insultLevel', 'delaySeconds', 'stoppedEarlyResetsStreak',
+          'leaderboardOptIn', 'caloriesEnabled', 'eatingSupportFlagged',
+          'weightKg', 'caloriesBurnedToday', 'caloriesEatenToday', 'caloriesDate',
+          'highContrast', 'reduceMotion', 'soundVolume', 'soundMuted',
+          'hapticsEnabled', 'respectSilentMode', 'notifyRiskHours',
+          'notifyQuietHours', 'neutralNotifications', 'pinEnabled',
+          'neutralAppIcon', 'lastAppealWeekId', 'onboardingCompleted',
+          'buddyCode', 'createdAt', 'updatedAt'
+        ]);
+    }
+
+    function isValidUserProfileIdentity(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 24 &&
+        data.adultConfirmed is bool && data.adultConfirmed == true &&
+        data.problemDuration is string && data.problemDuration.size() <= 40 &&
+        data.urgeTriggers is list && data.urgeTriggers.size() <= 10 &&
+        (data.urgeTriggers.size() == 0 || data.urgeTriggers[0] is string) &&
+        data.goalsWanted is list && data.goalsWanted.size() <= 10 &&
+        (data.goalsWanted.size() == 0 || data.goalsWanted[0] is string) &&
+        data.goalDays is int && data.goalDays >= 1 && data.goalDays <= 3650 &&
+        data.onboardingCompleted is bool &&
+        data.buddyCode is string && data.buddyCode.size() <= 20;
+    }
+
+    function isValidUserProfileProgress(data) {
+      return data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 36500 &&
+        data.bestStreakDays is int && data.bestStreakDays >= 0 && data.bestStreakDays <= 36500 &&
+        data.lastCleanDate is string && data.lastCleanDate.size() <= 20 &&
+        data.xp is int && data.xp >= 0 && data.xp <= 1000000 &&
+        data.level is int && data.level >= 1 && data.level <= 10000 &&
+        data.dailyXpEarned is int && data.dailyXpEarned >= 0 && data.dailyXpEarned <= 200 &&
+        data.dailyXpDate is string && data.dailyXpDate.size() <= 20 &&
+        data.weeklyXp is int && data.weeklyXp >= 0 && data.weeklyXp <= 100000 &&
+        data.urgesBeaten is int && data.urgesBeaten >= 0 &&
+        data.slipsCount is int && data.slipsCount >= 0 &&
+        data.stoppedEarlyCount is int && data.stoppedEarlyCount >= 0 &&
+        data.honestCheckInCount is int && data.honestCheckInCount >= 0 &&
+        data.workoutsCompleted is int && data.workoutsCompleted >= 0 &&
+        data.timeWonMinutes is int && data.timeWonMinutes >= 0 &&
+        data.nightOwlUnlocked is bool &&
+        data.weeklyChestClaimedWeek is string && data.weeklyChestClaimedWeek.size() <= 20 &&
+        data.weeklyCleanDaysMask is int && data.weeklyCleanDaysMask >= 0 && data.weeklyCleanDaysMask <= 127 &&
+        data.weeklyCleanWeekId is string && data.weeklyCleanWeekId.size() <= 20 &&
+        data.dailyQuestDate is string && data.dailyQuestDate.size() <= 20 &&
+        data.dailyQuestUrgesDone is int && data.dailyQuestUrgesDone >= 0 &&
+        data.dailyQuestPushupsDone is int && data.dailyQuestPushupsDone >= 0 &&
+        data.dailyQuestHonestDone is int && data.dailyQuestHonestDone >= 0 &&
+        data.dailyUrgeClaimed is bool &&
+        data.dailyPushupsClaimed is bool &&
+        data.dailyHonestClaimed is bool &&
+        data.weeklyChestClaimed is bool;
+    }
+
+    function isValidUserProfilePrefs(data) {
+      return data.proActive is bool &&
+        data.proPlan is string && data.proPlan in ['free', 'yearly', 'monthly'] &&
+        data.soundPack is string && data.soundPack.size() <= 30 &&
+        data.insultLevel is string && data.insultLevel in ['OFF', 'MILD', 'HARD'] &&
+        data.delaySeconds is int && data.delaySeconds >= 10 && data.delaySeconds <= 60 &&
+        data.stoppedEarlyResetsStreak is bool &&
+        data.leaderboardOptIn is bool &&
+        data.caloriesEnabled is bool &&
+        data.eatingSupportFlagged is bool &&
+        data.weightKg is number && data.weightKg >= 0 && data.weightKg <= 350 &&
+        data.caloriesBurnedToday is int && data.caloriesBurnedToday >= 0 && data.caloriesBurnedToday <= 20000 &&
+        data.caloriesEatenToday is int && data.caloriesEatenToday >= 0 && data.caloriesEatenToday <= 30000 &&
+        data.caloriesDate is string && data.caloriesDate.size() <= 20 &&
+        data.highContrast is bool &&
+        data.reduceMotion is bool &&
+        data.soundVolume is number && data.soundVolume >= 0 && data.soundVolume <= 1 &&
+        data.soundMuted is bool &&
+        data.hapticsEnabled is bool &&
+        data.respectSilentMode is bool &&
+        data.notifyRiskHours is bool &&
+        data.notifyQuietHours is bool &&
+        data.neutralNotifications is bool &&
+        data.pinEnabled is bool &&
+        data.neutralAppIcon is bool &&
+        data.lastAppealWeekId is string && data.lastAppealWeekId.size() <= 20 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return isValidUserProfileKeys(data) &&
+        isValidUserProfileIdentity(data) &&
+        isValidUserProfileProgress(data) &&
+        isValidUserProfilePrefs(data);
+    }
+
+    function isValidUrge(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'startedAtMs', 'localDate', 'hourOfDay', 'tileChosen',
+          'finishedActivity', 'blockedPageOpened', 'blockedSecondsAfterDecline',
+          'claim', 'verdict', 'xpDelta', 'caloriesBurned', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'startedAtMs', 'localDate', 'hourOfDay', 'tileChosen',
+          'finishedActivity', 'blockedPageOpened', 'blockedSecondsAfterDecline',
+          'claim', 'verdict', 'xpDelta', 'caloriesBurned', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == userId &&
+        data.startedAtMs is int && data.startedAtMs >= 0 &&
+        data.localDate is string && data.localDate.size() >= 1 && data.localDate.size() <= 20 &&
+        data.hourOfDay is int && data.hourOfDay >= 0 && data.hourOfDay <= 23 &&
+        data.tileChosen is string && data.tileChosen in ['none', 'cartoons', 'workout', 'cook', 'games', 'reels'] &&
+        data.finishedActivity is bool &&
+        data.blockedPageOpened is bool &&
+        data.blockedSecondsAfterDecline is int && data.blockedSecondsAfterDecline >= 0 && data.blockedSecondsAfterDecline <= 86400 &&
+        data.claim is string && data.claim in ['pending', 'beat', 'failed', 'stopped_early'] &&
+        data.verdict is string && data.verdict in ['pending', 'honest_win', 'caught_lying', 'honest_fail', 'stopped_early', 'appealed'] &&
+        data.xpDelta is int && data.xpDelta >= -50 && data.xpDelta <= 200 &&
+        data.caloriesBurned is int && data.caloriesBurned >= 0 && data.caloriesBurned <= 5000 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMeal(data, userId) {
+      return data.keys().hasAll(['userId', 'label', 'calories', 'localDate', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'label', 'calories', 'localDate', 'createdAt']) &&
+        data.userId is string && data.userId == userId &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 60 &&
+        data.calories is int && data.calories >= 1 && data.calories <= 5000 &&
+        data.localDate is string && data.localDate.size() >= 1 && data.localDate.size() <= 20 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidLeaderboard(data, entryId) {
+      return data.keys().hasAll([
+          'userId', 'nickname', 'rankTier', 'weeklyXp', 'streakDays',
+          'leagueGroup', 'visibleOnBoard', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'nickname', 'rankTier', 'weeklyXp', 'streakDays',
+          'leagueGroup', 'visibleOnBoard', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == entryId && data.userId == request.auth.uid &&
+        data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 24 &&
+        data.rankTier is string && data.rankTier in ['Spark', 'Ember', 'Flame', 'Blaze', 'Inferno', 'Phoenix'] &&
+        data.weeklyXp is int && data.weeklyXp >= 0 && data.weeklyXp <= 100000 &&
+        data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 36500 &&
+        data.leagueGroup is string && data.leagueGroup.size() >= 1 && data.leagueGroup.size() <= 30 &&
+        data.visibleOnBoard is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBuddy(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'ownerNickname', 'buddyUid', 'buddyNickname', 'inviteCode',
+          'status', 'notifySlip', 'notifyLag', 'notifyMilestones', 'notifyWeekly',
+          'lastEventType', 'lastEventText', 'memberUids', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'ownerNickname', 'buddyUid', 'buddyNickname', 'inviteCode',
+          'status', 'notifySlip', 'notifyLag', 'notifyMilestones', 'notifyWeekly',
+          'lastEventType', 'lastEventText', 'memberUids', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.ownerNickname is string && data.ownerNickname.size() >= 2 && data.ownerNickname.size() <= 24 &&
+        data.buddyUid is string && data.buddyUid.size() <= 128 &&
+        data.buddyNickname is string && data.buddyNickname.size() <= 24 &&
+        data.inviteCode is string && data.inviteCode.size() >= 4 && data.inviteCode.size() <= 20 &&
+        data.status is string && data.status in ['pending', 'active'] &&
+        data.notifySlip is bool &&
+        data.notifyLag is bool &&
+        data.notifyMilestones is bool &&
+        data.notifyWeekly is bool &&
+        data.lastEventType is string && data.lastEventType in ['none', 'slip', 'lag_on', 'milestone', 'weekly_summary'] &&
+        data.lastEventText is string && data.lastEventText.size() <= 140 &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 2 &&
+        (data.memberUids[0] is string) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /urges/{urgeId} {
+        allow get: if isOwner(userId) && isValidId(urgeId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(urgeId) &&
+                         isValidUrge(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(urgeId) &&
+                         isValidUrge(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt;
+        allow delete: if isOwner(userId) && isValidId(urgeId);
+      }
+
+      match /meals/{mealId} {
+        allow get: if isOwner(userId) && isValidId(mealId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(mealId) &&
+                         isValidMeal(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(mealId) &&
+                         isValidMeal(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt;
+        allow delete: if isOwner(userId) && isValidId(mealId);
+      }
+    }
+
+    match /leaderboard/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) &&
+                    (existing().userId == request.auth.uid || existing().visibleOnBoard == true);
+      allow list: if isSignedIn() &&
+                    (existing().userId == request.auth.uid || existing().visibleOnBoard == true);
+      allow create: if isOwner(entryId) &&
+                       isValidId(entryId) &&
+                       isValidLeaderboard(incoming(), entryId);
+      allow update: if isOwner(entryId) &&
+                       isValidId(entryId) &&
+                       isValidLeaderboard(incoming(), entryId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isOwner(entryId) && isValidId(entryId);
+    }
+
+    match /buddies/{linkId} {
+      allow get: if isSignedIn() && isValidId(linkId) &&
+                    (request.auth.uid in existing().memberUids || existing().status == 'pending');
+      allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+      allow create: if isSignedIn() &&
+                       isValidId(linkId) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       incoming().buddyUid == '' &&
+                       incoming().inviteCode == linkId &&
+                       incoming().memberUids == [request.auth.uid] &&
+                       isValidBuddy(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(linkId) &&
+                       isValidBuddy(incoming()) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().inviteCode == existing().inviteCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (request.auth.uid == existing().ownerUid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'ownerNickname', 'notifySlip', 'notifyLag', 'notifyMilestones',
+                             'notifyWeekly', 'lastEventType', 'lastEventText', 'updatedAt'
+                           ])) ||
+                         (existing().status == 'pending' &&
+                           request.auth.uid != existing().ownerUid &&
+                           incoming().status == 'active' &&
+                           incoming().buddyUid == request.auth.uid &&
+                           incoming().memberUids == [existing().ownerUid, request.auth.uid] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'buddyUid', 'buddyNickname', 'status', 'memberUids', 'updatedAt'
+                           ]))
+                       );
+      allow delete: if isSignedIn() && isValidId(linkId) &&
+                       (request.auth.uid in existing().memberUids);
+    }
+  }
+}

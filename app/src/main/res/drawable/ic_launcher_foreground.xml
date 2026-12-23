@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Bioluminescent cyan halo -->
+    <path
+        android:fillColor="#4067D6E6"
+        android:pathData="M54,22c18.2,0 33,14.8 33,33s-14.8,33 -33,33s-33,-14.8 -33,-33s14.8,-33 33,-33z" />
+    <!-- Asymmetrical traveler capelet -->
+    <path
+        android:fillColor="#283047"
+        android:strokeColor="#F7F8FC"
+        android:strokeWidth="2.5"
+        android:pathData="M35,62 C29,69 29,78 35,82 Q54,87 73,80 C79,76 79,68 73,62 Z" />
+    <!-- Amber diamond clasp pin -->
+    <path
+        android:fillColor="#FFC95C"
+        android:pathData="M61,66 L65,70 L61,74 L57,70 Z" />
+    <!-- Curl-tipped antennae -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F7F8FC"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M43,35 C37,23 29,22 28,27" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F7F8FC"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M65,35 C71,23 79,22 80,27" />
+    <!-- Glowing antenna orbs -->
+    <path
+        android:fillColor="#67D6E6"
+        android:pathData="M28,27m-4.2,0a4.2,4.2 0 1,0 8.4,0a4.2,4.2 0 1,0 -8.4,0" />
+    <path
+        android:fillColor="#67D6E6"
+        android:pathData="M80,27m-4.2,0a4.2,4.2 0 1,0 8.4,0a4.2,4.2 0 1,0 -8.4,0" />
+    <!-- Smooth dome beetle carapace head -->
+    <path
+        android:fillColor="#FAF9F4"
+        android:pathData="M54,30 C72,30 78,41 76,53 C74,62 64,65 54,65 C44,65 34,62 32,53 C30,41 36,30 54,30 Z" />
+    <!-- Subtle brow notch -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#D9DFEC"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:pathData="M54,31 L54,39" />
+    <!-- Luminous ink eyes -->
+    <path
+        android:fillColor="#141722"
+        android:pathData="M40,49a4.5,6.0 0 1,0 9,0a4.5,6.0 0 1,0 -9,0z" />
+    <path
+        android:fillColor="#141722"
+        android:pathData="M59,49a4.5,6.0 0 1,0 9,0a4.5,6.0 0 1,0 -9,0z" />
+</vector>
