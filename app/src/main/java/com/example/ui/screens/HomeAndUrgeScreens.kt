@@ -128,7 +128,15 @@ fun ProtectionPermissionsDialog(
 ) {
     val context = LocalContext.current
     val pal = LocalLasticPalette.current
-    var notifRequested by remember { mutableStateOf(false) }
+    var notifRequested by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                androidx.core.content.ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        )
+    }
     val notifLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -152,15 +160,15 @@ fun ProtectionPermissionsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Prominent Disclosure: Lastic uses Android's AccessibilityService API strictly on-device to detect active incognito/private tabs in supported browsers and show your delay timer directly over them. Passwords, messages, and browsing history are NEVER read, stored, or transmitted.",
+                    "Prominent Disclosure: Lastic uses Android's AccessibilityService API strictly on-device to detect adult site URLs and active incognito/private tabs in supported browsers (normal tabs are allowed) and show your 6m–10m delay timer. Passwords, messages, and browsing history are NEVER read, stored, or transmitted.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = pal.secondary
                 )
 
                 PermissionActionRow(
                     icon = Icons.Filled.Security,
-                    title = "1. Incognito Blocker Service",
-                    subtitle = if (protection.accessibilityEnabled) "Active — watching for incognito tabs & drawing gate" else "Detects private tabs & draws the Delay Gate (no overlay permission needed)",
+                    title = "1. Adult & Incognito Blocker",
+                    subtitle = if (protection.accessibilityEnabled) "Active — allows normal tabs, blocks adult & incognito" else "Allows normal tabs; blocks adult sites & private tabs",
                     granted = protection.accessibilityEnabled,
                     buttonLabel = if (protection.accessibilityEnabled) "ACTIVE" else "GRANT",
                     onClick = {
@@ -172,9 +180,9 @@ fun ProtectionPermissionsDialog(
                     PermissionActionRow(
                         icon = Icons.Filled.NotificationsActive,
                         title = "2. Instant STOP Alerts",
-                        subtitle = "Sends STOP alerts if an incognito tab or blocked site opens",
+                        subtitle = "Sends STOP alerts if an adult site or incognito tab opens",
                         granted = notifRequested,
-                        buttonLabel = if (notifRequested) "ASKED" else "ALLOW",
+                        buttonLabel = if (notifRequested) "GRANTED" else "ALLOW",
                         onClick = {
                             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }

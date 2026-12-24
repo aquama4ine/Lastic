@@ -948,8 +948,8 @@ fun FreeVsProScreen(
             TopPillBadge(text = "FREE FOREVER", backgroundColor = pal.background)
             Spacer(Modifier.height(8.dp))
             listOf(
-                "Incognito browser blocker + screen overlay shield",
-                "Delay gate (10s-5m) & 12 FPS Lag mode",
+                "Adult & incognito tab blocker + delay shield",
+                "Delay gate (6m–10m) & 12 FPS Lag mode",
                 "20s video warning popups",
                 "Streak ring, Urge Mode, workouts & Honesty Engine",
                 "Quests, ranks, badges & accountability buddy"

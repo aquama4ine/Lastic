@@ -847,7 +847,7 @@ fun SettingsScreen(
                     text = "My goal (${profile.goalDays}d)",
                     onClick = { showGoalDialog = true },
                     style = StickerButtonStyle.SECONDARY_WHITE,
-                    height = 46.dp,
+                    height = 48.dp,
                     modifier = Modifier.weight(1f)
                 )
                 StickerButton(
@@ -856,7 +856,7 @@ fun SettingsScreen(
                         if (isGuestAccount) showGuestSignOutConfirm = true else onSignOut()
                     },
                     style = StickerButtonStyle.PRIMARY_BLACK,
-                    height = 46.dp,
+                    height = 48.dp,
                     modifier = Modifier.weight(1f)
                 )
             }

@@ -175,7 +175,13 @@ class SoundEngine(context: Context) {
         } else {
             syncBgmState()
             if (pianoTrackActive) {
-                runCatching { pianoPlayer?.start() }
+                runCatching {
+                    pianoPlayer?.let { mp ->
+                        if (!mp.isPlaying && mp.duration > 0 && mp.currentPosition < mp.duration - 250) {
+                            mp.start()
+                        }
+                    }
+                }
             }
         }
     }
@@ -232,9 +238,17 @@ class SoundEngine(context: Context) {
         try {
             val gain = (volume * 0.90f).coerceIn(0f, 1f)
             val player = createRawMediaPlayer(trackResId, looping = false, gain = gain)
+            player?.setOnCompletionListener {
+                synchronized(this@SoundEngine) {
+                    if (pianoPlayer === it) {
+                        pianoTrackActive = false
+                    }
+                }
+            }
             pianoPlayer = player
             player?.start()
         } catch (_: Throwable) {
+            pianoTrackActive = false
             pianoPlayer = null
         }
     }

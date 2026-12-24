@@ -207,6 +207,11 @@ class EmberOverlayBlocker(private val context: Context) {
                                 continueButton.isEnabled = true
                                 continueButton.text = "CONTINUE (15M PASS)"
                                 continueButton.setTextColor(Color.BLACK)
+                                continueButton.background = GradientDrawable().apply {
+                                    cornerRadius = dp(18).toFloat()
+                                    setColor(Color.WHITE)
+                                    setStroke(dp(2), Color.parseColor("#111111"))
+                                }
                             } else {
                                 continueButton.text = "WAIT ${formatCountdown(remaining).uppercase()} TO CONTINUE"
                             }

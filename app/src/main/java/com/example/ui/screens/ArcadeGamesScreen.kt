@@ -204,7 +204,7 @@ fun ArcadeGamesScreen(
                         text = "Watch 1 Ad → +3 Games Today",
                         leadingIcon = Icons.Filled.PlayCircle,
                         style = StickerButtonStyle.EMBER_ORANGE,
-                        height = 46.dp,
+                        height = 48.dp,
                         onClick = {
                             showLimitDialog = false
                             activeAdReward = ArcadeAdReward.ExtraPlays
@@ -215,7 +215,7 @@ fun ArcadeGamesScreen(
                         text = "Unlock Unlimited with Pro",
                         leadingIcon = Icons.Filled.Star,
                         style = StickerButtonStyle.PRIMARY_BLACK,
-                        height = 44.dp,
+                        height = 48.dp,
                         onClick = {
                             showLimitDialog = false
                             onOpenPro()
@@ -356,7 +356,7 @@ fun ArcadeGamesScreen(
                     text = "Bonus Ad (+15c)",
                     leadingIcon = Icons.Filled.PlayCircle,
                     style = StickerButtonStyle.EMBER_ORANGE,
-                    height = 44.dp,
+                    height = 48.dp,
                     onClick = { activeAdReward = ArcadeAdReward.BonusCoins },
                     modifier = Modifier.weight(1.05f),
                     testTag = "arcade_watch_ad_coins"
@@ -365,7 +365,7 @@ fun ArcadeGamesScreen(
                     text = "Spend in Shop",
                     leadingIcon = Icons.Filled.Storefront,
                     style = StickerButtonStyle.SECONDARY_WHITE,
-                    height = 44.dp,
+                    height = 48.dp,
                     onClick = onOpenShop,
                     modifier = Modifier.weight(0.95f),
                     testTag = "arcade_open_shop"
@@ -421,7 +421,7 @@ fun ArcadeGamesScreen(
                     text = "Watch Ad for 2x Coins (+${lastEarnedCoins}c Bonus!)",
                     leadingIcon = Icons.Filled.PlayCircle,
                     style = StickerButtonStyle.EMBER_ORANGE,
-                    height = 44.dp,
+                    height = 48.dp,
                     onClick = { activeAdReward = ArcadeAdReward.DoubleCoins(lastEarnedCoins) },
                     testTag = "arcade_double_coins_ad"
                 )
