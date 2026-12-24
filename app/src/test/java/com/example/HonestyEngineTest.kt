@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ads.AdMobErrorMapper
 import com.example.data.currency.CurrencyCatalog
 import com.example.data.engine.CheckInClaim
 import com.example.data.engine.CheckInOutcome
@@ -598,6 +599,86 @@ class HonestyEngineTest {
         assertTrue("Expected USD fallback in '$fallback'", fallback.contains("$") && fallback.contains("4.99"))
 
         assertEquals(12L * 60L * 60L * 1000L, CurrencyCatalog.CACHE_TTL_MS)
+    }
+
+    @Test
+    fun `admob unit routing and error diagnostic mapping cover codes, timeout, and clipboard export`() {
+        assertEquals(
+            AdMobErrorMapper.TEST_REWARDED_AD_UNIT_ID,
+            AdMobErrorMapper.activeAdUnitId(isDebug = true)
+        )
+        assertEquals(
+            AdMobErrorMapper.LIVE_REWARDED_AD_UNIT_ID,
+            AdMobErrorMapper.activeAdUnitId(isDebug = false)
+        )
+
+        val internal = AdMobErrorMapper.fromErrorDetails(
+            code = 0,
+            domain = "com.google.android.gms.ads",
+            message = "Internal error",
+            responseId = null,
+            adUnitId = AdMobErrorMapper.TEST_REWARDED_AD_UNIT_ID,
+            isTestMode = true
+        )
+        assertEquals("ERROR_CODE_INTERNAL_ERROR", internal.codeName)
+        assertEquals("CODE 0 · ERROR_CODE_INTERNAL_ERROR", internal.codeBadge)
+
+        val invalid = AdMobErrorMapper.fromErrorDetails(
+            code = 1,
+            domain = "com.google.android.gms.ads",
+            message = "Invalid unit",
+            responseId = null,
+            adUnitId = AdMobErrorMapper.LIVE_REWARDED_AD_UNIT_ID,
+            isTestMode = false
+        )
+        assertEquals("ERROR_CODE_INVALID_REQUEST", invalid.codeName)
+
+        val network = AdMobErrorMapper.fromErrorDetails(
+            code = 2,
+            domain = "com.google.android.gms.ads",
+            message = "Network unreachable",
+            responseId = null,
+            adUnitId = AdMobErrorMapper.TEST_REWARDED_AD_UNIT_ID,
+            isTestMode = true
+        )
+        assertEquals("ERROR_CODE_NETWORK_ERROR", network.codeName)
+
+        val noFillLive = AdMobErrorMapper.fromErrorDetails(
+            code = 3,
+            domain = "com.google.android.gms.ads",
+            message = "No ad config.",
+            responseId = "resp-abc-123",
+            adUnitId = AdMobErrorMapper.LIVE_REWARDED_AD_UNIT_ID,
+            isTestMode = false
+        )
+        assertEquals("ERROR_CODE_NO_FILL", noFillLive.codeName)
+        assertTrue(noFillLive.tip.contains("24–48 hours"))
+        val copied = noFillLive.formatForClipboard()
+        assertTrue(copied.contains("LIVE UNIT"))
+        assertTrue(copied.contains(AdMobErrorMapper.LIVE_REWARDED_AD_UNIT_ID))
+        assertTrue(copied.contains("resp-abc-123"))
+        assertTrue(copied.contains("ERROR_CODE_NO_FILL"))
+
+        val unknown = AdMobErrorMapper.fromErrorDetails(
+            code = 99,
+            domain = "com.google.android.gms.ads",
+            message = "Custom error",
+            responseId = null,
+            adUnitId = AdMobErrorMapper.TEST_REWARDED_AD_UNIT_ID,
+            isTestMode = true,
+            stage = "SHOW"
+        )
+        assertEquals("ERROR_CODE_UNKNOWN_99", unknown.codeName)
+        assertEquals("SHOW", unknown.stage)
+
+        val timeout = AdMobErrorMapper.timeoutDiagnostic(
+            adUnitId = AdMobErrorMapper.TEST_REWARDED_AD_UNIT_ID,
+            isTestMode = true,
+            timeoutMs = 15_000L
+        )
+        assertEquals(AdMobErrorMapper.ERROR_CODE_TIMEOUT, timeout.code)
+        assertEquals("ERROR_CODE_LOAD_TIMEOUT", timeout.codeName)
+        assertTrue(timeout.summary.contains("15s"))
     }
 }
 

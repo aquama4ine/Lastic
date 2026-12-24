@@ -58,6 +58,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.ads.AdMobRewardedManager
 import com.example.audio.BgmMode
 import com.example.audio.SoundEngine
 import com.example.auth.authStateFlow
@@ -127,6 +128,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        AdMobRewardedManager.initialize(this)
         externalGateRoute.value = intent?.getStringExtra(EmberBlockerAccessibilityService.EXTRA_GATE_ROUTE)
         setContent {
             val pendingRoute by externalGateRoute.collectAsStateWithLifecycle()
