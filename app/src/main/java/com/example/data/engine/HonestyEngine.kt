@@ -62,6 +62,9 @@ object HonestyEngine {
 
     const val DAILY_XP_CAP = 200L
     const val DAY_MS = 86_400_000L
+    const val MIN_DELAY_SECONDS = 360
+    const val MAX_DELAY_SECONDS = 600
+    const val DEFAULT_DELAY_SECONDS = 360
 
     /** XP needed to advance from [level] to [level] + 1: 100 + 100 * level */
     fun xpNeededForLevel(level: Long): Long = 100L + 100L * level.coerceAtLeast(1L)

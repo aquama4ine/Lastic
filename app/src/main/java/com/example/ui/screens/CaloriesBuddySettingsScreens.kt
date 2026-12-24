@@ -869,7 +869,7 @@ fun SettingsScreen(
             Text("Incognito Blocker & Delay Gate (Free)", style = MaterialTheme.typography.titleMedium, color = pal.heading)
             Spacer(Modifier.height(4.dp))
             var sliderDelay by remember(profile.delaySeconds) {
-                mutableFloatStateOf(profile.delaySeconds.toFloat().coerceIn(10f, 300f))
+                mutableFloatStateOf(profile.delaySeconds.toFloat().coerceIn(360f, 600f))
             }
             val displaySecs = sliderDelay.toInt()
             val delayLabel = if (displaySecs >= 60) {
@@ -880,28 +880,28 @@ fun SettingsScreen(
                 "${displaySecs}s"
             }
             Text(
-                "Delay gate timer: $delayLabel (wait it out for a 15m pass)",
+                "Delay gate timer: $delayLabel (6m–10m before 15m pass)",
                 style = MaterialTheme.typography.bodyMedium,
                 color = pal.secondary
             )
             Slider(
                 value = sliderDelay,
-                onValueChange = { secs -> sliderDelay = secs.coerceIn(10f, 300f) },
+                onValueChange = { secs -> sliderDelay = secs.coerceIn(360f, 600f) },
                 onValueChangeFinished = {
-                    val finalSecs = sliderDelay.toLong().coerceIn(10L, 300L)
+                    val finalSecs = sliderDelay.toLong().coerceIn(360L, 600L)
                     if (finalSecs != profile.delaySeconds) {
                         onUpdateProfile { it.copy(delaySeconds = finalSecs) }
                     }
                 },
-                valueRange = 10f..300f,
+                valueRange = 360f..600f,
                 colors = SliderDefaults.colors(thumbColor = pal.accent, activeTrackColor = pal.accent)
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf(30L to "30s", 60L to "1m", 180L to "3m", 300L to "5m").forEach { (secs, label) ->
-                    val selected = displaySecs in (secs - 2)..(secs + 2)
+                listOf(360L to "6m", 420L to "7m", 480L to "8m", 600L to "10m").forEach { (secs, label) ->
+                    val selected = displaySecs in (secs - 5)..(secs + 5)
                     StickerButton(
                         text = label,
                         onClick = {

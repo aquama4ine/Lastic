@@ -120,7 +120,7 @@ object LocalAccountJsonCodec {
             proPlan = obj.optString("proPlan", "free"),
             soundPack = obj.optString("soundPack", "ember_classic"),
             insultLevel = obj.optString("insultLevel", "HARD"),
-            delaySeconds = obj.optLong("delaySeconds", 30L),
+            delaySeconds = obj.optLong("delaySeconds", 360L).coerceIn(360L, 600L),
             stoppedEarlyResetsStreak = obj.optBoolean("stoppedEarlyResetsStreak", true),
             leaderboardOptIn = obj.optBoolean("leaderboardOptIn", true),
             caloriesEnabled = obj.optBoolean("caloriesEnabled", false),

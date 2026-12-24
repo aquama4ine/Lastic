@@ -115,7 +115,7 @@ service cloud.firestore {
         data.proPlan is string && data.proPlan in ['free', 'yearly', 'monthly'] &&
         data.soundPack is string && data.soundPack.size() <= 30 &&
         data.insultLevel is string && data.insultLevel in ['OFF', 'MILD', 'HARD'] &&
-        data.delaySeconds is int && data.delaySeconds >= 10 && data.delaySeconds <= 300 &&
+        data.delaySeconds is int && data.delaySeconds >= 10 && data.delaySeconds <= 600 &&
         data.stoppedEarlyResetsStreak is bool &&
         data.leaderboardOptIn is bool &&
         data.caloriesEnabled is bool &&

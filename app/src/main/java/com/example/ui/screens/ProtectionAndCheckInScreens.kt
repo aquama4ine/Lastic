@@ -77,7 +77,7 @@ fun DelayGateScreen(
     onGoBackSafe: () -> Unit,
     onContinueToLagMode: () -> Unit
 ) {
-    val safeTotal = delaySeconds.coerceIn(10, 300)
+    val safeTotal = delaySeconds.coerceIn(HonestyEngine.MIN_DELAY_SECONDS, HonestyEngine.MAX_DELAY_SECONDS)
     var remaining by remember(safeTotal) { mutableIntStateOf(safeTotal) }
     val quoteIndex = ((safeTotal - remaining) / 6).coerceAtLeast(0) % HonestyEngine.gateQuotes.size
     val (quote, author) = HonestyEngine.gateQuotes[quoteIndex]

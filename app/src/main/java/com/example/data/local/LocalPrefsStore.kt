@@ -36,7 +36,7 @@ data class LocalSecurityPrefs(
     val activeUrgeStartedAtMs: Long = 0L,
     val activeUrgeTile: String = "none",
     val activeUrgeFinishedActivity: Boolean = false,
-    val delaySeconds: Int = 30,
+    val delaySeconds: Int = 360,
     val neutralNotifications: Boolean = true,
     val freeReminderDismissedAtMs: Long = 0L,
     val strictMathGuard: Boolean = false,
@@ -210,7 +210,7 @@ class LocalPrefsStore(private val context: Context) {
             activeUrgeStartedAtMs = p[Keys.ACTIVE_URGE_START_MS] ?: 0L,
             activeUrgeTile = p[Keys.ACTIVE_URGE_TILE] ?: "none",
             activeUrgeFinishedActivity = p[Keys.ACTIVE_URGE_FINISHED] ?: false,
-            delaySeconds = p[Keys.DELAY_SECONDS] ?: 30,
+            delaySeconds = (p[Keys.DELAY_SECONDS] ?: 360).coerceIn(360, 600),
             neutralNotifications = p[Keys.NEUTRAL_NOTIFS] ?: true,
             freeReminderDismissedAtMs = p[Keys.FREE_REMINDER_AT] ?: 0L,
             strictMathGuard = p[Keys.STRICT_MATH_GUARD] ?: false,
@@ -315,7 +315,7 @@ class LocalPrefsStore(private val context: Context) {
 
     suspend fun setDelaySeconds(seconds: Int) {
         context.emberDataStore.edit { p ->
-            p[Keys.DELAY_SECONDS] = seconds.coerceIn(10, 300)
+            p[Keys.DELAY_SECONDS] = seconds.coerceIn(360, 600)
         }
     }
 

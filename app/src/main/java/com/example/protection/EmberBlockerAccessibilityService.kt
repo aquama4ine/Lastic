@@ -8,6 +8,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.example.MainActivity
 import com.example.R
+import com.example.data.engine.HonestyEngine
 import com.example.data.engine.MascotPersonality
 import com.example.data.local.LocalPrefsStore
 import com.example.data.model.MascotStyle
@@ -168,10 +169,12 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
                         showTopStreakReminderIfAllowed()
                         return@launch
                     }
-                    val configuredDelay = (prefs?.delaySeconds ?: 30).coerceIn(10, 300)
+                    val configuredDelay = (prefs?.delaySeconds ?: HonestyEngine.DEFAULT_DELAY_SECONDS)
+                        .coerceIn(HonestyEngine.MIN_DELAY_SECONDS, HonestyEngine.MAX_DELAY_SECONDS)
                     if (overlayBlocker != null) {
                         overlayBlocker?.show(
                             delaySeconds = configuredDelay,
+                            isAdultSite = cue.isAdultSite,
                             onCloseIncognito = {
                                 handleCloseIncognitoFromOverlay()
                             },
@@ -392,7 +395,8 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
 
     private fun scanTreeForActiveIncognitoOrAdult(
         node: AccessibilityNodeInfo,
-        depth: Int = 0
+        depth: Int = 0,
+        insideChromeOrSwitcher: Boolean = false
     ): ScanCue {
         if (depth > 14 || !node.isVisibleToUser) {
             return ScanCue(isIncognito = false, isAdultSite = false, hasVideoPlayback = false)
@@ -406,11 +410,16 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
         val viewId = node.viewIdResourceName?.lowercase() ?: ""
         val combinedLabel = "$text $desc"
 
-        // Filter out normal-mode menu buttons & promo chips that merely mention "incognito"
+        val inSwitcherNow = insideChromeOrSwitcher ||
+            TAB_SWITCHER_OR_CHROME_IDS.any { viewId.contains(it) }
+
+        // Only detect genuine active incognito/private windows — NEVER normal-tab menus, icons, or tab switcher pills
         val isMenuOrToggleButton =
-            INCOGNITO_FALSE_POSITIVE_PHRASES.any { combinedLabel.contains(it) } ||
+            inSwitcherNow ||
+                INCOGNITO_FALSE_POSITIVE_PHRASES.any { combinedLabel.contains(it) } ||
                 INCOGNITO_FALSE_POSITIVE_IDS.any { viewId.contains(it) } ||
-                (node.isCheckable && !node.isChecked)
+                node.isCheckable ||
+                ((node.isClickable || node.isLongClickable) && !ACTIVE_INCOGNITO_BANNER_ONLY.any { combinedLabel.contains(it) })
 
         if (!isMenuOrToggleButton) {
             if (
@@ -421,10 +430,12 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
             }
         }
 
-        // Strict adult keyword check: ONLY inspect address/URL bars so normal pages never false-trigger
+        // Strict adult URL check: ONLY inspect address/URL bar text & contentDescription (never webpage body or hints)
         val isAddressBar = URL_BAR_VIEW_IDS.any { viewId.contains(it) }
-        if (isAddressBar && text.isNotBlank()) {
-            if (ADULT_DOMAIN_REGEX.containsMatchIn(text)) {
+        if (isAddressBar) {
+            if (text.isNotBlank() && isAdultUrlOrQuery(text)) {
+                isAdultSite = true
+            } else if (desc.isNotBlank() && isAdultUrlOrQuery(desc)) {
                 isAdultSite = true
             }
         }
@@ -443,7 +454,7 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
         val count = node.childCount
         for (i in 0 until count) {
             val child = node.getChild(i) ?: continue
-            val childCue = scanTreeForActiveIncognitoOrAdult(child, depth + 1)
+            val childCue = scanTreeForActiveIncognitoOrAdult(child, depth + 1, inSwitcherNow)
             if (childCue.isIncognito) isIncognito = true
             if (childCue.isAdultSite) isAdultSite = true
             if (childCue.hasVideoPlayback) hasVideo = true
@@ -470,6 +481,19 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
         const val EXTRA_GATE_ROUTE = "ember_gate_route"
         private const val WATCH_PASS_DURATION_MS = 15 * 60_000L
 
+        private val TAB_SWITCHER_OR_CHROME_IDS = listOf(
+            "tab_switcher",
+            "tab_strip",
+            "tab_list",
+            "hub_pane_host",
+            "grid_tab_switcher",
+            "toolbar_buttons",
+            "menu_button",
+            "overflow",
+            "incognito_toggle",
+            "tab_group"
+        )
+
         private val INCOGNITO_FALSE_POSITIVE_PHRASES = listOf(
             "new incognito",
             "open incognito",
@@ -481,7 +505,11 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
             "new secret",
             "turn on secret",
             "leave incognito",
-            "exit incognito"
+            "exit incognito",
+            "incognito tabs",
+            "close all incognito",
+            "normal tabs",
+            "standard tabs"
         )
 
         private val INCOGNITO_FALSE_POSITIVE_IDS = listOf(
@@ -491,28 +519,26 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
             "new_incognito",
             "promo",
             "option",
-            "tab_switcher_incognito"
+            "tab_switcher_incognito",
+            "toggle_button",
+            "optional_toolbar_button"
         )
 
-        private val ACTIVE_INCOGNITO_PHRASES = listOf(
+        private val ACTIVE_INCOGNITO_BANNER_ONLY = listOf(
             "you've gone incognito",
             "you’ve gone incognito",
             "you are incognito",
             "private browsing is on",
             "you're browsing inprivate",
             "you’re browsing inprivate",
-            "secret mode is turned on",
-            "incognito tab",
-            "close incognito",
-            "close all incognito"
+            "secret mode is turned on"
         )
 
+        private val ACTIVE_INCOGNITO_PHRASES = ACTIVE_INCOGNITO_BANNER_ONLY
+
         private val ACTIVE_INCOGNITO_VIEW_IDS = listOf(
-            "incognito_badge",
-            "incognito_icon",
             "incognito_ntp",
             "incognito_indicator",
-            "close_all_incognito",
             "private_browsing_indicator",
             "secret_mode_indicator",
             "inprivate_indicator"
@@ -520,16 +546,48 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
 
         private val URL_BAR_VIEW_IDS = listOf(
             "url_bar",
+            "url_field",
+            "url_text",
+            "toolbar_url",
             "location_bar",
+            "location_bar_edit_text",
             "address_bar",
+            "addressbar",
             "omnibox",
+            "omnibartextinput",
             "mozac_browser_toolbar_url_view",
+            "mozac_browser_toolbar_origin_view",
             "search_box_text"
         )
 
+        private val RECOVERY_ALLOW_PHRASES = listOf(
+            "quit porn",
+            "stop porn",
+            "stop watching porn",
+            "porn addiction",
+            "quit fap",
+            "nofap",
+            "recover from",
+            "how to quit",
+            "how to stop"
+        )
+
         private val ADULT_DOMAIN_REGEX = Regex(
-            """\b(pornhub|xvideos|xnxx|redtube|youporn|xhamster|chaturbate|onlyfans|rule34|nhentai|hentai|porn|xxx)\b""",
+            """\b(pornhub|xvideos|xnxx|redtube|youporn|xhamster|spankbang|eporner|porntrex|tnaflix|tube8|txxx|hqporner|beeg|chaturbate|stripchat|bongacams|cam4|camsoda|myfreecams|livejasmin|onlyfans|fansly|manyvids|pornpics|brazzers|bangbros|realitykings|naughtyamerica|blacked|vixen|tushy|deeper|mylf|mofos|fakehub|twistys|teamskeet|rule34|nhentai|hanime|hentaihaven|e-hentai|hitomi|danbooru|gelbooru|e621|fapello|coomer|erome|motherless|heavy-r|efukt|youjizz|jizzbunker|thumbzilla|gotporn|slutload|drtuber|pornmd|missav|jable|javhd|redgifs|xbooru|sankakucomplex|pornhd|porn300|4tube|sexvid|cliphunter|faphouse|camwhores|daftsex|upornia|hclips|zbporn|nuvid|sunporno|vjav|supjav|javbus|javmost|javlibrary|pornhat|pornone|ixxx|empflix|spankwire|keezmovies|extremetube|xcafe|playboy|hustler|penthouse)\b""",
             RegexOption.IGNORE_CASE
         )
+
+        private val ADULT_DOMAIN_PATTERN_REGEX = Regex(
+            """\b(porn|xxx|hentai|nsfw|sex|cams|adult|escort|nude|nudes|ok\.xxx)\.(com|net|org|tv|io|xxx|me|cc|to|co|tube|site|vip|pro|live|club|info|xyz|adult|sex|porn)\b|\b(r/(nsfw|gonewild|hentai|rule34|porn|realgirls|ecchi|boobs|ass|cumsluts))\b|\b(ok\.xxx|sex\.com)\b|https?://[^\s/]*(porn|xxx|hentai|xvideo|xnxx|xhamster)""",
+            RegexOption.IGNORE_CASE
+        )
+
+        internal fun isAdultUrlOrQuery(raw: String): Boolean {
+            val lower = raw.lowercase().trim()
+            if (lower.isEmpty()) return false
+            if (RECOVERY_ALLOW_PHRASES.any { lower.contains(it) }) return false
+            return ADULT_DOMAIN_REGEX.containsMatchIn(lower) ||
+                ADULT_DOMAIN_PATTERN_REGEX.containsMatchIn(lower)
+        }
     }
 }

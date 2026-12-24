@@ -39,10 +39,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.audio.SoundEngine
 import com.example.ui.components.ProgressPillBar
 import com.example.ui.components.StickerButton
@@ -51,68 +51,114 @@ import com.example.ui.components.StickerCard
 import com.example.ui.components.TopPillBadge
 import com.example.ui.theme.LocalLasticPalette
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
-private data class RhythmNote(
+internal data class RhythmNote(
     val id: Int,
     val lane: Int,
     val targetSec: Float,
-    val isCrit: Boolean
+    val isCrit: Boolean,
+    val isChord: Boolean = false
 )
 
-enum class RhythmDifficulty(val label: String, val scrollSec: Float, val minGapSec: Float) {
-    EASY("Easy", 2.05f, 0.72f),
-    NORMAL("Normal", 1.55f, 0.0f),
-    HARD("Hard", 1.25f, 0.0f)
-}
+internal fun generatePianoChart(
+    track: PianoTrack,
+    diff: RhythmDifficulty,
+    seed: Int = track.ordinal * 97 + diff.ordinal * 31
+): List<RhythmNote> {
+    val rng = Random(seed)
+    val baseEvents = track.beatEvents
+    val selected = mutableListOf<PianoBeatEvent>()
+    var lastTime = -10f
 
-enum class PianoTrack(
-    val title: String,
-    val composer: String,
-    val resId: Int,
-    val chartSec: Float,
-    val beatTimes: List<Float>
-) {
-    FUR_ELISE(
-        title = "Für Elise",
-        composer = "Beethoven",
-        resId = R.raw.music_fur_elise,
-        chartSec = 31.5f,
-        beatTimes = listOf(
-            2.14f, 2.70f, 3.16f, 3.80f, 4.42f, 5.00f, 5.62f, 6.18f, 6.82f, 7.42f,
-            8.02f, 8.64f, 9.28f, 9.84f, 10.32f, 10.98f, 11.90f, 12.44f, 12.90f, 13.74f,
-            14.58f, 15.18f, 15.84f, 16.46f, 17.12f, 17.76f, 18.36f, 18.98f, 19.66f, 20.28f,
-            21.00f, 21.64f, 22.40f, 22.86f, 23.52f, 24.14f, 24.76f, 25.34f, 25.78f, 26.44f,
-            27.14f, 27.64f, 28.26f, 28.88f, 29.36f, 29.98f
-        )
-    ),
-    TURKISH_MARCH(
-        title = "Turkish March",
-        composer = "Mozart",
-        resId = R.raw.music_turkish_march,
-        chartSec = 31.5f,
-        beatTimes = listOf(
-            0.80f, 1.24f, 1.74f, 2.12f, 2.74f, 3.24f, 3.74f, 4.24f, 4.72f, 5.24f,
-            5.72f, 6.24f, 6.72f, 7.22f, 8.08f, 8.74f, 9.24f, 9.74f, 10.22f, 10.74f,
-            11.24f, 11.74f, 12.24f, 12.72f, 13.24f, 13.72f, 14.24f, 14.72f, 15.22f, 15.98f,
-            16.46f, 16.96f, 17.36f, 17.98f, 18.46f, 18.96f, 19.36f, 19.96f, 20.48f, 20.98f,
-            21.46f, 21.96f, 22.48f, 22.98f, 23.46f, 24.08f, 24.74f, 25.24f, 25.70f, 26.24f,
-            26.74f, 27.24f
-        )
-    ),
-    ENTERTAINER(
-        title = "The Entertainer",
-        composer = "Scott Joplin",
-        resId = R.raw.music_entertainer,
-        chartSec = 31.5f,
-        beatTimes = listOf(
-            1.14f, 1.78f, 2.24f, 2.86f, 3.38f, 4.50f, 7.08f, 7.78f, 8.34f, 8.86f,
-            9.34f, 9.80f, 10.66f, 11.12f, 11.66f, 12.26f, 13.06f, 13.90f, 14.54f, 15.18f,
-            15.98f, 16.80f, 17.62f, 18.22f, 18.82f, 19.40f, 20.04f, 20.86f, 21.68f, 22.48f,
-            23.28f, 23.74f, 24.24f, 24.80f, 25.38f, 25.94f, 26.74f, 27.36f, 27.92f, 28.40f,
-            28.88f, 29.48f, 30.06f
-        )
-    )
+    // 1. Filter real audio onsets by strength tier & difficulty minimum gap
+    for (ev in baseEvents) {
+        if (ev.strength < diff.minStrength) continue
+        if (ev.timeSec - lastTime < diff.minGapSec) continue
+        selected.add(ev)
+        lastTime = ev.timeSec
+    }
+
+    // 2. For Master & Insane, weave in tight beat-synced fills inside wide gaps
+    val finalEvents = if (diff.addSubdivisions) {
+        val expanded = mutableListOf<PianoBeatEvent>()
+        val fillStep = if (diff == RhythmDifficulty.INSANE) 0.145f else 0.19f
+        val gapTrigger = if (diff == RhythmDifficulty.INSANE) 0.30f else 0.40f
+        for (i in selected.indices) {
+            val cur = selected[i]
+            expanded.add(cur)
+            if (i < selected.lastIndex) {
+                val next = selected[i + 1]
+                val gap = next.timeSec - cur.timeSec
+                if (gap >= gapTrigger) {
+                    val fillCount = if (diff == RhythmDifficulty.INSANE) {
+                        ((gap / fillStep).toInt() - 1).coerceIn(1, 3)
+                    } else {
+                        1
+                    }
+                    val step = gap / (fillCount + 1)
+                    for (k in 1..fillCount) {
+                        expanded.add(PianoBeatEvent(cur.timeSec + step * k, strength = 1))
+                    }
+                }
+            }
+        }
+        expanded
+    } else {
+        selected
+    }
+
+    // 3. Assign musical lane patterns (flowing stairs, trills, and safe 2-thumb chords)
+    val list = mutableListOf<RhythmNote>()
+    var nextId = 1
+    var prevLane = rng.nextInt(0, 4)
+    var dir = if (rng.nextBoolean()) 1 else -1
+
+    finalEvents.forEachIndexed { idx, ev ->
+        val patternRoll = idx % 8
+        val lane = when {
+            patternRoll in 0..3 -> {
+                // Smooth stair run
+                var candidate = prevLane + dir
+                if (candidate !in 0..3) {
+                    dir = -dir
+                    candidate = (prevLane + dir).coerceIn(0, 3)
+                }
+                candidate
+            }
+            patternRoll == 4 || patternRoll == 5 -> {
+                // Alternating trill / zig-zag jump
+                val offset = if (rng.nextBoolean()) 2 else 1
+                (prevLane + offset) % 4
+            }
+            else -> {
+                // Fresh non-repeating lane
+                (prevLane + rng.nextInt(1, 4)) % 4
+            }
+        }
+
+        val isCrit = ev.strength >= 3 && (idx % 3 == 0)
+        val wantsChord = diff.chordEvery > 0 &&
+            (ev.strength >= 2 || diff == RhythmDifficulty.INSANE) &&
+            idx % diff.chordEvery == (diff.chordEvery - 1)
+
+        if (wantsChord) {
+            val chordLane = when (lane) {
+                0 -> if (rng.nextBoolean()) 2 else 3
+                1 -> 3
+                2 -> 0
+                else -> if (rng.nextBoolean()) 0 else 1
+            }
+            list.add(RhythmNote(nextId++, lane, ev.timeSec, isCrit = isCrit, isChord = true))
+            list.add(RhythmNote(nextId++, chordLane, ev.timeSec, isCrit = false, isChord = true))
+        } else {
+            list.add(RhythmNote(nextId++, lane, ev.timeSec, isCrit = isCrit, isChord = false))
+        }
+        prevLane = lane
+    }
+
+    return list
 }
 
 internal fun computeRhythmCoins(hp: Int, score: Int): Int {
@@ -133,7 +179,7 @@ fun StageBeatRhythmGame(
 ) {
     val pal = LocalLasticPalette.current
     var selectedTrack by remember { mutableStateOf(PianoTrack.FUR_ELISE) }
-    var difficulty by remember { mutableStateOf(RhythmDifficulty.EASY) }
+    var difficulty by remember { mutableStateOf(RhythmDifficulty.NORMAL) }
     var running by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
     var roundFinishedHandled by remember { mutableStateOf(false) }
@@ -143,7 +189,7 @@ fun StageBeatRhythmGame(
     var combo by remember { mutableIntStateOf(0) }
     var maxCombo by remember { mutableIntStateOf(0) }
     var hp by remember { mutableIntStateOf(100) }
-    var judgementText by remember { mutableStateOf("PICK A SONG & TAP TO PLAY") }
+    var judgementText by remember { mutableStateOf("PICK A SONG & DIFFICULTY") }
     var notes by remember { mutableStateOf<List<RhythmNote>>(emptyList()) }
     var hitIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var missedIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
@@ -151,6 +197,11 @@ fun StageBeatRhythmGame(
     var flashLane by remember { mutableIntStateOf(-1) }
     var flashUntilSec by remember { mutableFloatStateOf(0f) }
     var flashColor by remember { mutableStateOf(Color.White) }
+    var barPulseUntilSec by remember { mutableFloatStateOf(0f) }
+
+    val previewNoteCount = remember(selectedTrack, difficulty) {
+        generatePianoChart(selectedTrack, difficulty).size
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -166,58 +217,44 @@ fun StageBeatRhythmGame(
         }
     }
 
-    fun generateChart(track: PianoTrack, diff: RhythmDifficulty): List<RhythmNote> {
-        val list = mutableListOf<RhythmNote>()
-        var nextId = 1
-        var prevLane = 1
-        var lastTime = -10f
-        track.beatTimes.forEachIndexed { idx, t ->
-            if (diff == RhythmDifficulty.EASY && t - lastTime < diff.minGapSec) return@forEachIndexed
-            lastTime = t
-            val nextLane = (prevLane + Random.nextInt(1, 4)) % 4
-            val isCrit = idx % 6 == 5
-            list.add(RhythmNote(nextId, nextLane, t, isCrit))
-            nextId++
-            if (diff == RhythmDifficulty.HARD && idx % 6 == 2) {
-                val chordLane = (nextLane + 2) % 4
-                list.add(RhythmNote(nextId, chordLane, t, isCrit = false))
-                nextId++
-            }
-            prevLane = nextLane
-        }
-        return list
-    }
-
     LaunchedEffect(running, difficulty, selectedTrack) {
         if (!running) return@LaunchedEffect
         var lastNs = 0L
+        val missCutoff = difficulty.hitWindowSec + 0.04f
         while (running) {
             withFrameNanos { ns ->
                 if (lastNs != 0L) {
                     val dt = ((ns - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    // Drift-corrected audio-clock follower: 60-120 FPS smooth + tight music lock
+                    val predicted = elapsedSec + dt
                     val syncedPos = soundEngine.currentPianoPositionSec()
-                    val newElapsed = if (syncedPos != null && syncedPos >= elapsedSec - 0.15f) {
-                        maxOf(elapsedSec, syncedPos)
+                    val newElapsed = if (syncedPos != null) {
+                        val drift = syncedPos - predicted
+                        if (abs(drift) > 0.12f) {
+                            syncedPos
+                        } else {
+                            (predicted + drift * 0.25f).coerceAtLeast(0f)
+                        }
                     } else {
-                        elapsedSec + dt
+                        predicted
                     }
                     elapsedSec = newElapsed
 
                     val newlyMissed = mutableListOf<Int>()
                     for (n in notes) {
-                        if (n.id !in hitIds && n.id !in missedIds && newElapsed - n.targetSec > 0.30f) {
+                        if (n.id !in hitIds && n.id !in missedIds && newElapsed - n.targetSec > missCutoff) {
                             newlyMissed.add(n.id)
                         }
                     }
                     if (newlyMissed.isNotEmpty()) {
                         missedIds = missedIds + newlyMissed
                         combo = 0
-                        hp = (hp - 5 * newlyMissed.size).coerceAtLeast(0)
+                        hp = (hp - difficulty.missHpPenalty * newlyMissed.size).coerceAtLeast(0)
                         judgementText = "MISS!"
                         val missedLane = notes.firstOrNull { it.id == newlyMissed.last() }?.lane ?: -1
                         flashLane = missedLane
                         flashColor = Color(0xFFFF5A5F)
-                        flashUntilSec = newElapsed + 0.16f
+                        flashUntilSec = newElapsed + 0.15f
                     }
                     if (!roundFinishedHandled && (hp <= 0 || newElapsed >= selectedTrack.chartSec)) {
                         roundFinishedHandled = true
@@ -236,38 +273,55 @@ fun StageBeatRhythmGame(
 
     fun handleLaneTap(lane: Int) {
         if (!running) return
+        val window = difficulty.hitWindowSec
         val candidate = notes
-            .filter { it.id !in hitIds && it.id !in missedIds && it.lane == lane && abs(elapsedSec - it.targetSec) <= 0.34f }
+            .filter {
+                it.id !in hitIds &&
+                    it.id !in missedIds &&
+                    it.lane == lane &&
+                    abs(elapsedSec - it.targetSec) <= window
+            }
             .minByOrNull { abs(elapsedSec - it.targetSec) }
+
         if (candidate != null) {
             val delta = abs(elapsedSec - candidate.targetSec)
             hitIds = hitIds + candidate.id
             combo += 1
             if (combo > maxCombo) maxCombo = combo
-            val mult = if (candidate.isCrit) 2 else 1
+            val mult = (if (candidate.isCrit) 2f else 1f) * difficulty.scoreMult
+            val perfectWin = (window * 0.42f).coerceAtLeast(0.065f)
+            val greatWin = (window * 0.72f).coerceAtLeast(0.115f)
             val (label, basePts, heal, burstColor) = when {
-                delta <= 0.14f -> RhythmJudgement(if (candidate.isCrit) "CRITICAL!" else "PERFECT", 150, 4, Color(0xFFFFD354))
-                delta <= 0.24f -> RhythmJudgement("GREAT", 110, 2, Color(0xFF39D98A))
+                delta <= perfectWin -> RhythmJudgement(
+                    if (candidate.isCrit) "CRITICAL!" else "PERFECT",
+                    150,
+                    3,
+                    Color(0xFFFFD354)
+                )
+                delta <= greatWin -> RhythmJudgement("GREAT", 110, 2, Color(0xFF39D98A))
                 else -> RhythmJudgement("GOOD", 75, 1, Color(0xFF36D7E8))
             }
-            score += basePts * mult + (combo.coerceAtMost(30) * 3)
+            score += (basePts * mult).roundToInt() + (combo.coerceAtMost(40) * 3)
             hp = (hp + heal).coerceAtMost(100)
             judgementText = "$label  x$combo"
             flashLane = lane
             flashColor = burstColor
-            flashUntilSec = elapsedSec + 0.18f
-            soundEngine.playRhythmNote(lane, candidate.isCrit)
+            flashUntilSec = elapsedSec + 0.16f
+            if (candidate.isCrit || candidate.isChord) {
+                barPulseUntilSec = elapsedSec + 0.12f
+            }
+            soundEngine.playRhythmNote(lane, candidate.isCrit || candidate.isChord)
         } else {
-            // Clear visual/audio feedback on empty lane tap instead of faking a hit
             judgementText = "EARLY / EMPTY"
             flashLane = lane
             flashColor = Color.White.copy(alpha = 0.45f)
-            flashUntilSec = elapsedSec + 0.12f
+            flashUntilSec = elapsedSec + 0.10f
             soundEngine.playTap()
         }
     }
 
     val laneColors = listOf(Color(0xFF36D7E8), Color(0xFF39D98A), Color(0xFFFF6D8A), Color(0xFF9E7BFF))
+    val diffStars = "★".repeat(difficulty.stars)
 
     StickerCard(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -277,7 +331,11 @@ fun StageBeatRhythmGame(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("Stage Beat Piano Tiles", style = MaterialTheme.typography.titleLarge, color = pal.heading)
-                Text("${selectedTrack.title} • ${selectedTrack.composer} • Best: $bestScore pts", style = MaterialTheme.typography.bodyMedium, color = pal.muted)
+                Text(
+                    "${selectedTrack.title} • ${selectedTrack.composer} • Best: $bestScore",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = pal.muted
+                )
             }
             TopPillBadge(
                 text = "HP $hp%",
@@ -286,7 +344,27 @@ fun StageBeatRhythmGame(
             )
         }
 
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            TopPillBadge(text = "${selectedTrack.bpm} BPM")
+            TopPillBadge(text = "$previewNoteCount NOTES")
+            TopPillBadge(
+                text = diffStars,
+                backgroundColor = if (difficulty.stars >= 5) Color(0xFFFFD6DC) else pal.accentSoft,
+                borderColor = if (difficulty.stars >= 5) Color(0xFFD93B4E) else pal.accent
+            )
+        }
+
         Spacer(Modifier.height(8.dp))
+        Text(
+            "Songs (${PianoTrack.entries.size})",
+            style = MaterialTheme.typography.labelMedium,
+            color = pal.muted
+        )
+        Spacer(Modifier.height(4.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -296,7 +374,7 @@ fun StageBeatRhythmGame(
             PianoTrack.entries.forEach { track ->
                 val active = selectedTrack == track
                 TopPillBadge(
-                    text = track.title,
+                    text = "${track.title} • LV.${track.baseLevel}",
                     icon = Icons.Filled.MusicNote,
                     backgroundColor = if (active) pal.accent else pal.softFill,
                     textColor = if (active) pal.onAccent else pal.heading,
@@ -304,6 +382,7 @@ fun StageBeatRhythmGame(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(999.dp))
+                        .testTag("piano_song_${track.name.lowercase()}")
                         .clickable(enabled = !running) {
                             soundEngine.playTap()
                             selectedTrack = track
@@ -313,17 +392,38 @@ fun StageBeatRhythmGame(
         }
 
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Difficulty (${RhythmDifficulty.entries.size} Tiers)",
+            style = MaterialTheme.typography.labelMedium,
+            color = pal.muted
+        )
+        Spacer(Modifier.height(4.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             RhythmDifficulty.entries.forEach { diff ->
                 val active = difficulty == diff
+                val bossTier = diff.stars >= 5
                 TopPillBadge(
-                    text = diff.label,
-                    backgroundColor = if (active) pal.primary else pal.softFill,
-                    textColor = if (active) pal.onPrimary else pal.heading,
+                    text = "${diff.label} ${"★".repeat(diff.stars)}",
+                    backgroundColor = when {
+                        active && bossTier -> Color(0xFFD93B4E)
+                        active -> pal.primary
+                        else -> pal.softFill
+                    },
+                    textColor = when {
+                        active && bossTier -> Color.White
+                        active -> pal.onPrimary
+                        else -> pal.heading
+                    },
                     borderColor = if (active) pal.heading else pal.border,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(999.dp))
+                        .testTag("piano_diff_${diff.name.lowercase()}")
                         .clickable(enabled = !running) {
                             soundEngine.playTap()
                             difficulty = diff
@@ -340,7 +440,10 @@ fun StageBeatRhythmGame(
         Spacer(Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TopPillBadge(text = "SCORE: $score")
-            TopPillBadge(text = if (combo >= 5 && judgementText != "MISS!") "COMBO x$combo!" else judgementText, icon = Icons.Filled.MusicNote)
+            TopPillBadge(
+                text = if (combo >= 5 && judgementText != "MISS!") "COMBO x$combo!" else judgementText,
+                icon = Icons.Filled.MusicNote
+            )
         }
         Spacer(Modifier.height(8.dp))
 
@@ -348,7 +451,7 @@ fun StageBeatRhythmGame(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(300.dp)
+                .height(312.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color(0xFF121426))
         ) {
@@ -356,12 +459,13 @@ fun StageBeatRhythmGame(
                 val w = size.width
                 val h = size.height
                 val laneW = w / 4f
-                val hitY = h * 0.75f
+                val hitY = h * 0.76f
                 val noteH = 22.dp.toPx()
                 val noteCorner = 8.dp.toPx()
                 val highlightH = 4.dp.toPx()
                 val dividerW = 1.dp.toPx()
-                val lineW = 4.dp.toPx()
+                val pulsing = elapsedSec <= barPulseUntilSec
+                val lineW = (if (pulsing) 6.dp else 4.dp).toPx()
 
                 for (i in 0..3) {
                     if (i in pressedLanes) {
@@ -381,36 +485,39 @@ fun StageBeatRhythmGame(
                     }
                     val ringCenter = Offset(i * laneW + laneW / 2f, hitY)
                     drawCircle(
-                        color = laneColors[i].copy(alpha = if (i in pressedLanes) 0.65f else 0.35f),
+                        color = laneColors[i].copy(alpha = if (i in pressedLanes) 0.68f else 0.35f),
                         radius = laneW * 0.22f,
                         center = ringCenter
                     )
                     if (flashLane == i && elapsedSec <= flashUntilSec) {
                         drawCircle(
-                            color = flashColor.copy(alpha = 0.85f),
-                            radius = laneW * 0.32f,
+                            color = flashColor.copy(alpha = 0.88f),
+                            radius = laneW * 0.34f,
                             center = ringCenter,
                             style = Stroke(width = 3.dp.toPx())
                         )
                     }
                 }
 
-                // Judgment bar
+                // Judgment bar (pulses on crit/chord hits)
                 drawLine(
-                    color = Color(0xFF67D6E6),
+                    color = if (pulsing) Color(0xFFFFD354) else Color(0xFF67D6E6),
                     start = Offset(0f, hitY),
                     end = Offset(w, hitY),
                     strokeWidth = lineW
                 )
 
-                // Falling notes sized in real dp so they stay chunky & readable on high-DPI phones
                 val scrollWin = difficulty.scrollSec
                 for (note in notes) {
                     if (note.id in hitIds || note.id in missedIds) continue
                     val dt = note.targetSec - elapsedSec
-                    if (dt in -0.28f..scrollWin) {
+                    if (dt in -0.26f..scrollWin) {
                         val y = hitY * (1f - dt / scrollWin)
-                        val noteColor = if (note.isCrit) Color(0xFFFFD354) else laneColors[note.lane]
+                        val noteColor = when {
+                            note.isCrit -> Color(0xFFFFD354)
+                            note.isChord -> Color(0xFFFF9248)
+                            else -> laneColors[note.lane]
+                        }
                         val pad = laneW * 0.08f
                         drawRoundRect(
                             color = noteColor,
@@ -418,8 +525,17 @@ fun StageBeatRhythmGame(
                             size = Size(laneW - pad * 2f, noteH),
                             cornerRadius = CornerRadius(noteCorner, noteCorner)
                         )
+                        if (note.isChord) {
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = 0.9f),
+                                topLeft = Offset(note.lane * laneW + pad, y - noteH / 2f),
+                                size = Size(laneW - pad * 2f, noteH),
+                                cornerRadius = CornerRadius(noteCorner, noteCorner),
+                                style = Stroke(width = 2.dp.toPx())
+                            )
+                        }
                         drawRoundRect(
-                            color = Color.White.copy(alpha = 0.8f),
+                            color = Color.White.copy(alpha = 0.82f),
                             topLeft = Offset(note.lane * laneW + pad + 4.dp.toPx(), y - highlightH / 2f),
                             size = Size(laneW - pad * 2f - 8.dp.toPx(), highlightH),
                             cornerRadius = CornerRadius(highlightH / 2f, highlightH / 2f)
@@ -428,7 +544,7 @@ fun StageBeatRhythmGame(
                 }
             }
 
-            // Bottom 4 Zero-Latency Tap Keys
+            // Bottom 4 Zero-Latency Multi-Touch Keys
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -470,23 +586,30 @@ fun StageBeatRhythmGame(
         Spacer(Modifier.height(10.dp))
         if (finished) {
             TopPillBadge(
-                text = if (hp > 0) "STAGE CLEAR! $score PTS • +$lastCoinsEarned COINS • MAX x$maxCombo" else "STAGE FAILED • +$lastCoinsEarned COINS",
+                text = if (hp > 0) "CLEAR! $score PTS • +$lastCoinsEarned COINS • MAX x$maxCombo" else "FAILED • +$lastCoinsEarned COINS",
                 backgroundColor = pal.accentSoft,
                 borderColor = pal.accent
             )
             Spacer(Modifier.height(8.dp))
         }
         StickerButton(
-            text = if (running) "Playing ${selectedTrack.title}!" else if (finished) "Play ${selectedTrack.title} Again (1 Play)" else "Play ${selectedTrack.title} (1 Play)",
+            text = if (running) {
+                "Playing ${selectedTrack.title} (${difficulty.label})"
+            } else if (finished) {
+                "Replay ${selectedTrack.title} • ${difficulty.label} (1 Play)"
+            } else {
+                "Play ${selectedTrack.title} • ${difficulty.label} (1 Play)"
+            },
             enabled = !running,
             style = StickerButtonStyle.EMBER_ORANGE,
             onClick = {
                 onRequestStartPlay {
-                    notes = generateChart(selectedTrack, difficulty)
+                    notes = generatePianoChart(selectedTrack, difficulty)
                     hitIds = emptySet()
                     missedIds = emptySet()
                     pressedLanes = emptySet()
                     flashLane = -1
+                    barPulseUntilSec = 0f
                     elapsedSec = 0f
                     score = 0
                     combo = 0

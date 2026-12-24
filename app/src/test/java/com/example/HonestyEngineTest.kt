@@ -22,9 +22,13 @@ import com.example.data.model.InsultLevel
 import com.example.data.model.MascotStyle
 import com.example.data.model.SoundPack
 import com.example.data.model.UserProfile
+import com.example.protection.EmberBlockerAccessibilityService
+import com.example.ui.screens.PianoTrack
+import com.example.ui.screens.RhythmDifficulty
 import com.example.ui.screens.WordleEngine
 import com.example.ui.screens.WordleTileState
 import com.example.ui.screens.computeRhythmCoins
+import com.example.ui.screens.generatePianoChart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -425,6 +429,57 @@ class HonestyEngineTest {
                     assertFalse("${style.key} should NOT sound tsundere (found '$marker')", marker in reminder)
                 }
             }
+        }
+    }
+
+    @Test
+    fun `delay gate bounds stay at least 6 to 10 minutes`() {
+        assertEquals(360, HonestyEngine.MIN_DELAY_SECONDS)
+        assertEquals(600, HonestyEngine.MAX_DELAY_SECONDS)
+        assertTrue(HonestyEngine.DEFAULT_DELAY_SECONDS in 360..600)
+        assertEquals(360L, UserProfile().delaySeconds)
+        assertEquals(360, LocalSecurityPrefs().delaySeconds)
+    }
+
+    @Test
+    fun `adult url detector blocks adult sites while allowing normal tabs and recovery queries`() {
+        // Adult domains must be blocked
+        assertTrue(EmberBlockerAccessibilityService.isAdultUrlOrQuery("https://www.pornhub.com/view_video.php"))
+        assertTrue(EmberBlockerAccessibilityService.isAdultUrlOrQuery("xvideos.com"))
+        assertTrue(EmberBlockerAccessibilityService.isAdultUrlOrQuery("xnxx.com/video-123"))
+        assertTrue(EmberBlockerAccessibilityService.isAdultUrlOrQuery("reddit.com/r/nsfw"))
+        assertTrue(EmberBlockerAccessibilityService.isAdultUrlOrQuery("spankbang.com"))
+        assertTrue(EmberBlockerAccessibilityService.isAdultUrlOrQuery("nhentai.net"))
+
+        // Normal tabs & safe words & recovery searches must NOT be blocked
+        assertFalse(EmberBlockerAccessibilityService.isAdultUrlOrQuery("https://www.google.com/search?q=weather"))
+        assertFalse(EmberBlockerAccessibilityService.isAdultUrlOrQuery("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+        assertFalse(EmberBlockerAccessibilityService.isAdultUrlOrQuery("https://en.wikipedia.org/wiki/Essex"))
+        assertFalse(EmberBlockerAccessibilityService.isAdultUrlOrQuery("sussex university admissions"))
+        assertFalse(EmberBlockerAccessibilityService.isAdultUrlOrQuery("how to quit porn addiction"))
+        assertFalse(EmberBlockerAccessibilityService.isAdultUrlOrQuery("stop watching porn tips"))
+        assertFalse(EmberBlockerAccessibilityService.isAdultUrlOrQuery("Search or type URL"))
+    }
+
+    @Test
+    fun `piano tiles provides 12 synced songs and 6 escalating difficulties`() {
+        assertEquals(12, PianoTrack.entries.size)
+        assertEquals(6, RhythmDifficulty.entries.size)
+
+        PianoTrack.entries.forEach { track ->
+            val events = track.beatEvents
+            assertTrue("${track.name} should have real beat events", events.size >= 50)
+            for (i in 1 until events.size) {
+                assertTrue(
+                    "${track.name} events must be chronological",
+                    events[i].timeSec >= events[i - 1].timeSec
+                )
+            }
+            val easyCount = generatePianoChart(track, RhythmDifficulty.EASY).size
+            val hardCount = generatePianoChart(track, RhythmDifficulty.HARD).size
+            val insaneCount = generatePianoChart(track, RhythmDifficulty.INSANE).size
+            assertTrue("${track.name} Hard ($hardCount) should exceed Easy ($easyCount)", hardCount > easyCount)
+            assertTrue("${track.name} Insane ($insaneCount) should exceed Hard ($hardCount)", insaneCount > hardCount)
         }
     }
 }

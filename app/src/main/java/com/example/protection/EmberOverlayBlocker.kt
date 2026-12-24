@@ -24,6 +24,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
+import com.example.data.engine.HonestyEngine
 import com.example.data.local.GalleryImageStorage
 
 /**
@@ -51,6 +52,7 @@ class EmberOverlayBlocker(private val context: Context) {
 
     fun show(
         delaySeconds: Int,
+        isAdultSite: Boolean = false,
         onCloseIncognito: () -> Unit,
         onContinueAfterDelay: () -> Unit
     ) {
@@ -70,7 +72,7 @@ class EmberOverlayBlocker(private val context: Context) {
             }
 
             val badge = TextView(context).apply {
-                text = "INCOGNITO TAB BLOCKED"
+                text = if (isAdultSite) "ADULT SITE BLOCKED" else "INCOGNITO TAB BLOCKED"
                 textSize = 12f
                 typeface = fredoka
                 setTextColor(Color.WHITE)
@@ -91,7 +93,11 @@ class EmberOverlayBlocker(private val context: Context) {
             }
 
             val subtitle = TextView(context).apply {
-                text = "Lastic caught a private browser window. Pause before giving in."
+                text = if (isAdultSite) {
+                    "Lastic caught an adult website. Pause before giving in."
+                } else {
+                    "Lastic caught a private browser window. Pause before giving in."
+                }
                 textSize = 15f
                 typeface = fredoka
                 gravity = Gravity.CENTER
@@ -99,7 +105,7 @@ class EmberOverlayBlocker(private val context: Context) {
                 setPadding(dp(12), 0, dp(12), dp(20))
             }
 
-            var remaining = delaySeconds.coerceIn(10, 300)
+            var remaining = delaySeconds.coerceIn(HonestyEngine.MIN_DELAY_SECONDS, HonestyEngine.MAX_DELAY_SECONDS)
             val timerBox = TextView(context).apply {
                 text = formatCountdown(remaining)
                 textSize = 44f
@@ -115,7 +121,7 @@ class EmberOverlayBlocker(private val context: Context) {
             }
 
             val closeButton = Button(context).apply {
-                text = "CLOSE INCOGNITO & GO BACK"
+                text = if (isAdultSite) "CLOSE TAB & GO BACK" else "CLOSE INCOGNITO & GO BACK"
                 textSize = 14f
                 typeface = fredoka
                 setTextColor(Color.WHITE)
