@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.currency.CurrencyCatalog
 import com.example.data.model.AppLogoStyle
 import com.example.data.model.AppThemeStyle
 import com.example.data.model.CoinPack
@@ -84,7 +85,10 @@ data class LocalSecurityPrefs(
     val bgmEnabled: Boolean = true,
     val bgmVolume: Float = 0.30f,
     val audioSilentDefaultFixed: Boolean = false,
-    val streakStartMsByUserJson: String = "{}"
+    val streakStartMsByUserJson: String = "{}",
+    val currencyOverride: String = CurrencyCatalog.AUTO_CODE,
+    val currencyRatesJson: String = "{}",
+    val currencyRatesFetchedMs: Long = 0L
 ) {
     val activeMascot: MascotStyle get() = MascotStyle.fromKey(activeMascotKey)
     val activeTheme: AppThemeStyle get() = AppThemeStyle.fromKey(activeThemeKey)
@@ -209,6 +213,9 @@ class LocalPrefsStore(private val context: Context) {
         val BGM_VOLUME = floatPreferencesKey("bgm_volume")
         val AUDIO_SILENT_DEFAULT_FIXED = booleanPreferencesKey("audio_silent_default_fixed")
         val STREAK_START_MS_BY_USER_JSON = stringPreferencesKey("streak_start_ms_by_user_json")
+        val CURRENCY_OVERRIDE = stringPreferencesKey("currency_override")
+        val CURRENCY_RATES_JSON = stringPreferencesKey("currency_rates_json")
+        val CURRENCY_RATES_FETCHED_MS = longPreferencesKey("currency_rates_fetched_ms")
     }
 
     private val defaultFreeMascots = MascotStyle.entries.filter { it.isFree }.map { it.key }.toSet()
@@ -271,7 +278,10 @@ class LocalPrefsStore(private val context: Context) {
             bgmEnabled = p[Keys.BGM_ENABLED] ?: true,
             bgmVolume = (p[Keys.BGM_VOLUME] ?: 0.30f).coerceIn(0f, 1f),
             audioSilentDefaultFixed = p[Keys.AUDIO_SILENT_DEFAULT_FIXED] ?: false,
-            streakStartMsByUserJson = p[Keys.STREAK_START_MS_BY_USER_JSON] ?: "{}"
+            streakStartMsByUserJson = p[Keys.STREAK_START_MS_BY_USER_JSON] ?: "{}",
+            currencyOverride = p[Keys.CURRENCY_OVERRIDE] ?: CurrencyCatalog.AUTO_CODE,
+            currencyRatesJson = p[Keys.CURRENCY_RATES_JSON] ?: "{}",
+            currencyRatesFetchedMs = p[Keys.CURRENCY_RATES_FETCHED_MS] ?: 0L
         )
     }
 
@@ -1050,6 +1060,19 @@ class LocalPrefsStore(private val context: Context) {
             p[Keys.LOCAL_ACCOUNTS_JSON] = root.toString()
             if (p[Keys.ACTIVE_LOCAL_USERNAME] == norm) p[Keys.ACTIVE_LOCAL_USERNAME] = ""
             if (p[Keys.PENDING_MIGRATION_LOCAL_USERNAME] == norm) p[Keys.PENDING_MIGRATION_LOCAL_USERNAME] = ""
+        }
+    }
+
+    suspend fun saveCurrencyOverride(code: String) {
+        context.emberDataStore.edit { p ->
+            p[Keys.CURRENCY_OVERRIDE] = code.ifBlank { CurrencyCatalog.AUTO_CODE }.uppercase()
+        }
+    }
+
+    suspend fun saveCurrencyRates(rates: Map<String, Double>, fetchedAtMs: Long) {
+        context.emberDataStore.edit { p ->
+            p[Keys.CURRENCY_RATES_JSON] = CurrencyCatalog.encodeRatesJson(rates)
+            p[Keys.CURRENCY_RATES_FETCHED_MS] = fetchedAtMs
         }
     }
 

@@ -6,6 +6,8 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.SoundEngine
+import com.example.data.currency.CurrencyCatalog
+import com.example.data.currency.CurrencyRateClient
 import com.example.data.engine.CheckInClaim
 import com.example.data.engine.CheckInOutcome
 import com.example.data.engine.HonestyEngine
@@ -188,6 +190,11 @@ class EmberViewModel(
             localPrefs.prefsFlow.collect { p ->
                 soundEngine.setBgmPreferences(p.bgmEnabled, p.bgmVolume)
             }
+        }
+
+        // Refresh live USD exchange rates from Frankfurter if 12h cache is missing or expired
+        viewModelScope.launch {
+            refreshExchangeRatesIfNeeded(force = false)
         }
 
         // Resume interrupted urge session once at startup if app closed mid-urge
@@ -1016,6 +1023,29 @@ class EmberViewModel(
             localPrefs.saveCustomLogo(spec, equipImmediately = true)
             soundEngine.playQuestComplete()
             _statusBanner.value = "Custom logo applied!"
+        }
+    }
+
+    fun setCurrencyPreference(code: String) {
+        viewModelScope.launch {
+            localPrefs.saveCurrencyOverride(code)
+            soundEngine.playTap()
+            refreshExchangeRatesIfNeeded(force = false)
+        }
+    }
+
+    private suspend fun refreshExchangeRatesIfNeeded(force: Boolean) {
+        val prefs = localPrefs.prefsFlow.first()
+        val now = System.currentTimeMillis()
+        val cachedRates = CurrencyCatalog.decodeRatesJson(prefs.currencyRatesJson)
+        val isFresh = cachedRates.size > 1 &&
+            prefs.currencyRatesFetchedMs > 0L &&
+            (now - prefs.currencyRatesFetchedMs) < CurrencyCatalog.CACHE_TTL_MS
+        if (!force && isFresh) return
+
+        val fetched = CurrencyRateClient.fetchLatestUsdRates()
+        if (fetched != null) {
+            localPrefs.saveCurrencyRates(fetched, now)
         }
     }
 

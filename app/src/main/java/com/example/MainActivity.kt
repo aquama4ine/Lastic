@@ -31,6 +31,7 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +63,10 @@ import com.example.audio.SoundEngine
 import com.example.auth.authStateFlow
 import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOutUser
+import com.example.data.currency.CurrencyCatalog
+import com.example.data.currency.CurrencyState
+import com.example.data.currency.LocalCurrencySetter
+import com.example.data.currency.LocalCurrencyState
 import com.example.data.engine.HonestyEngine
 import com.example.data.local.LocalAccountCrypto
 import com.example.data.local.LocalPrefsStore
@@ -394,23 +399,40 @@ private fun AuthenticatedEmberShell(
         )
     }
 
-    EmberProtocolTheme(
-        highContrast = highContrast,
-        reduceMotion = reduceMotion,
-        themeStyle = activeTheme,
-        customThemeSpec = customThemeSpec,
-        mascotStyle = activeMascot,
-        customMascotSpec = customMascotSpec,
-        logoStyle = activeLogo,
-        customLogoSpec = customLogoSpec,
-        galleryMascotPath = localPrefs.galleryMascotPath,
-        galleryMascotRevision = localPrefs.galleryMascotRevision,
-        galleryLogoPath = localPrefs.galleryLogoPath,
-        galleryLogoRevision = localPrefs.galleryLogoRevision,
-        soundEngine = viewModel.soundEngine
+    val currencyState = androidx.compose.runtime.remember(
+        localPrefs.currencyOverride,
+        localPrefs.currencyRatesJson,
+        localPrefs.currencyRatesFetchedMs
     ) {
-        ClickVfxHost {
-            val pal = LocalLasticPalette.current
+        CurrencyState(
+            selectedOverride = localPrefs.currencyOverride,
+            detectedCode = CurrencyCatalog.detectCurrencyCode(),
+            rates = CurrencyCatalog.decodeRatesJson(localPrefs.currencyRatesJson),
+            lastFetchedMs = localPrefs.currencyRatesFetchedMs
+        )
+    }
+
+    CompositionLocalProvider(
+        LocalCurrencyState provides currencyState,
+        LocalCurrencySetter provides { code -> viewModel.setCurrencyPreference(code) }
+    ) {
+        EmberProtocolTheme(
+            highContrast = highContrast,
+            reduceMotion = reduceMotion,
+            themeStyle = activeTheme,
+            customThemeSpec = customThemeSpec,
+            mascotStyle = activeMascot,
+            customMascotSpec = customMascotSpec,
+            logoStyle = activeLogo,
+            customLogoSpec = customLogoSpec,
+            galleryMascotPath = localPrefs.galleryMascotPath,
+            galleryMascotRevision = localPrefs.galleryMascotRevision,
+            galleryLogoPath = localPrefs.galleryLogoPath,
+            galleryLogoRevision = localPrefs.galleryLogoRevision,
+            soundEngine = viewModel.soundEngine
+        ) {
+            ClickVfxHost {
+                val pal = LocalLasticPalette.current
         when (val state = profileState) {
             UiState.Loading -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1037,3 +1059,5 @@ private fun AuthenticatedEmberShell(
     }
 }
 }
+}
+

@@ -68,6 +68,8 @@ import androidx.credentials.CredentialManager
 import com.example.audio.SoundEngine
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.onGoogleSignInClicked
+import com.example.data.currency.CurrencySwitcherDropdown
+import com.example.data.currency.LocalCurrencyState
 import com.example.data.model.BlazeMood
 import com.example.ui.components.BlazeMascot
 import com.example.ui.components.BlazeSpeechRow
@@ -913,6 +915,7 @@ fun FreeVsProScreen(
     onStayFree: () -> Unit
 ) {
     val pal = LocalLasticPalette.current
+    val currency = LocalCurrencyState.current
     var selectedPlan by remember { mutableStateOf(if (currentPlan == "monthly") "monthly" else "yearly") }
     var statusNote by remember { mutableStateOf<String?>(null) }
 
@@ -924,13 +927,19 @@ fun FreeVsProScreen(
             .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (!isStandaloneTab) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CurrencySwitcherDropdown(testTag = "pro_currency_switcher")
+            if (!isStandaloneTab) {
                 IconButton(onClick = onStayFree) {
                     Icon(Icons.Filled.Close, contentDescription = "Stay free", tint = pal.heading)
                 }
             }
         }
+        Spacer(Modifier.height(6.dp))
         BlazeSpeechRow(
             mood = if (currentProActive) BlazeMood.PROUD else BlazeMood.HAPPY,
             message = if (currentProActive) {
@@ -1028,9 +1037,9 @@ fun FreeVsProScreen(
                         Spacer(Modifier.width(8.dp))
                         TopPillBadge(text = "BEST VALUE", backgroundColor = pal.accent, textColor = pal.onAccent, borderColor = pal.accent)
                     }
-                    Text("7 days free first (~8¢/day)", style = MaterialTheme.typography.bodyMedium, color = pal.muted)
+                    Text("7 days free first (~${currency.formatUsd(29.99 / 365.0)}/day)", style = MaterialTheme.typography.bodyMedium, color = pal.muted)
                 }
-                Text("$29.99/yr", style = MaterialTheme.typography.titleLarge, color = pal.heading)
+                Text(currency.formatUsd(29.99, "/yr"), style = MaterialTheme.typography.titleLarge, color = pal.heading)
             }
         }
 
@@ -1050,7 +1059,7 @@ fun FreeVsProScreen(
                     Text("Monthly", style = MaterialTheme.typography.titleMedium, color = pal.heading)
                     Text("Cancel anytime", style = MaterialTheme.typography.bodyMedium, color = pal.muted)
                 }
-                Text("$4.99/mo", style = MaterialTheme.typography.titleLarge, color = pal.heading)
+                Text(currency.formatUsd(4.99, "/mo"), style = MaterialTheme.typography.titleLarge, color = pal.heading)
             }
         }
 

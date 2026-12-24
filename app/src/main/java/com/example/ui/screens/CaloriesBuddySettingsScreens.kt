@@ -53,6 +53,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import com.example.audio.SoundEngine
+import com.example.data.currency.CurrencySwitcherDropdown
+import com.example.data.currency.LocalCurrencyState
 import com.example.data.engine.HonestyEngine
 import com.example.data.model.BlazeMood
 import com.example.data.model.BuddyLink
@@ -1066,6 +1068,34 @@ fun SettingsScreen(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Subscription", style = MaterialTheme.typography.titleMedium, color = pal.heading)
                 TopPillBadge(text = if (profile.proActive) "PRO (${profile.proPlan})" else "FREE")
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        val currencyState = LocalCurrencyState.current
+        StickerCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Display Currency", style = MaterialTheme.typography.titleMedium, color = pal.heading)
+                    Text(
+                        text = if (currencyState.isFallbackUsd) {
+                            "Offline fallback • Showing USD"
+                        } else if (currencyState.isAuto) {
+                            "Auto-detected (${currencyState.activeCode}) • Live rates cached 12h"
+                        } else {
+                            "Manual (${currencyState.activeCode}) • Live rates cached 12h"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = pal.muted
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                CurrencySwitcherDropdown(testTag = "settings_currency_switcher")
             }
         }
 

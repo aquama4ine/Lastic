@@ -62,6 +62,8 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.example.MainActivity
 import com.example.audio.SoundEngine
+import com.example.data.currency.CurrencySwitcherDropdown
+import com.example.data.currency.LocalCurrencyState
 import com.example.data.local.LocalSecurityPrefs
 import com.example.data.model.AppLogoStyle
 import com.example.data.model.AppThemeStyle
@@ -135,6 +137,7 @@ fun CustomizeShopScreen(
     onOpenPro: () -> Unit
 ) {
     val palette = LocalLasticPalette.current
+    val currency = LocalCurrencyState.current
     val context = LocalContext.current
     val scroll = rememberScrollState()
 
@@ -327,7 +330,7 @@ fun CustomizeShopScreen(
                                 borderColor = Color(0xFFE0A800)
                             )
                             Text(
-                                "Add +${pack.coins} Lastic Coins to your wallet (${pack.priceLabel}). Google Play Billing processes real purchases on Play Store builds; dev builds grant preview access.",
+                                "Add +${pack.coins} Lastic Coins to your wallet (${currency.formatUsd(pack.priceUsd)}). Google Play Billing processes real purchases on Play Store builds; dev builds grant preview access.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = palette.secondary
                             )
@@ -338,7 +341,7 @@ fun CustomizeShopScreen(
                             onBuyCoinPack(pack)
                             pendingPurchase = null
                         }) {
-                            Text("BUY ${pack.priceLabel}", color = palette.accent)
+                            Text("BUY ${currency.formatUsd(pack.priceUsd)}", color = palette.accent)
                         }
                     },
                     dismissButton = {
@@ -361,7 +364,7 @@ fun CustomizeShopScreen(
                 when (pending) {
                     is PendingShopPurchase.Mascot -> {
                         itemName = pending.style.title
-                        priceText = pending.style.priceLabel
+                        priceText = if (pending.style.isFree) "FREE" else currency.formatUsd(pending.style.priceUsd)
                         detailText = pending.style.subtitle
                         isPaidOnly = pending.style.isPaidOnly
                         coinCost = pending.style.coinPrice
@@ -370,7 +373,7 @@ fun CustomizeShopScreen(
                     }
                     is PendingShopPurchase.Theme -> {
                         itemName = pending.style.title
-                        priceText = pending.style.priceLabel
+                        priceText = if (pending.style.isFree) "FREE" else currency.formatUsd(pending.style.priceUsd)
                         detailText = pending.style.subtitle
                         isPaidOnly = pending.style.isPaidOnly
                         coinCost = pending.style.coinPrice
@@ -379,7 +382,7 @@ fun CustomizeShopScreen(
                     }
                     is PendingShopPurchase.Logo -> {
                         itemName = pending.style.title
-                        priceText = pending.style.priceLabel
+                        priceText = if (pending.style.isFree) "FREE" else currency.formatUsd(pending.style.priceUsd)
                         detailText = pending.style.subtitle
                         isPaidOnly = pending.style.isPaidOnly
                         coinCost = pending.style.coinPrice
@@ -615,23 +618,26 @@ fun CustomizeShopScreen(
                     Text("PLAY ARCADE", style = MaterialTheme.typography.labelSmall, color = palette.heading)
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = palette.softFill,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .clickable { activeAdTarget = ActiveRewardedAdTarget.BonusCoins }
-                    .testTag("shop_bonus_coins_ad")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+            if (!isProActive) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = palette.softFill,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { activeAdTarget = ActiveRewardedAdTarget.BonusCoins }
+                        .testTag("shop_bonus_coins_ad")
                 ) {
-                    Icon(Icons.Filled.PlayCircle, contentDescription = "Free Coins Ad", tint = palette.accent, modifier = Modifier.size(14.dp))
-                    Text("+15 AD", style = MaterialTheme.typography.labelSmall, color = palette.heading)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Filled.PlayCircle, contentDescription = "Free Coins Ad", tint = palette.accent, modifier = Modifier.size(14.dp))
+                        Text("+15 AD", style = MaterialTheme.typography.labelSmall, color = palette.heading)
+                    }
                 }
             }
+            CurrencySwitcherDropdown(testTag = "shop_currency_switcher")
         }
 
         Spacer(Modifier.height(12.dp))
@@ -790,7 +796,7 @@ fun CustomizeShopScreen(
                                         Spacer(Modifier.height(4.dp))
                                         Text(
                                             text = if (style.isPaidOnly) {
-                                                "Paid Exclusive • ${style.priceLabel}"
+                                                "Paid Exclusive • ${currency.formatUsd(style.priceUsd)}"
                                             } else if (isProActive) {
                                                 "${style.coinPrice} Coins • Pro $adCount/${style.adsRequired} (No Ads)"
                                             } else {
@@ -814,7 +820,7 @@ fun CustomizeShopScreen(
                                     TopPillBadge(text = if (style.isFree) "FREE" else "OWNED")
                                 } else if (style.isPaidOnly) {
                                     TopPillBadge(
-                                        text = style.priceLabel,
+                                        text = currency.formatUsd(style.priceUsd),
                                         icon = Icons.Filled.Lock,
                                         backgroundColor = palette.softFill,
                                         borderColor = palette.heading
@@ -872,7 +878,7 @@ fun CustomizeShopScreen(
                             Text(MascotStyle.GALLERY_MASCOT.subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.secondary)
                             if (!galleryMascotUnlocked) {
                                 Text(
-                                    text = "Paid Exclusive • ${MascotStyle.GALLERY_MASCOT.priceLabel}",
+                                    text = "Paid Exclusive • ${currency.formatUsd(MascotStyle.GALLERY_MASCOT.priceUsd)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.accent
                                 )
@@ -891,7 +897,7 @@ fun CustomizeShopScreen(
                             TopPillBadge(text = "OWNED")
                         } else {
                             TopPillBadge(
-                                text = MascotStyle.GALLERY_MASCOT.priceLabel,
+                                text = currency.formatUsd(MascotStyle.GALLERY_MASCOT.priceUsd),
                                 icon = Icons.Filled.Lock,
                                 backgroundColor = palette.background,
                                 borderColor = palette.accent
@@ -901,7 +907,7 @@ fun CustomizeShopScreen(
                     Spacer(Modifier.height(10.dp))
                     StickerButton(
                         text = when {
-                            !galleryMascotUnlocked -> "Unlock Gallery Buddy (${MascotStyle.GALLERY_MASCOT.priceLabel})"
+                            !galleryMascotUnlocked -> "Unlock Gallery Buddy (${currency.formatUsd(MascotStyle.GALLERY_MASCOT.priceUsd)})"
                             localPrefs.galleryMascotPath.isBlank() -> "Pick Photo from Gallery"
                             else -> "Change Gallery Photo"
                         },
@@ -993,7 +999,7 @@ fun CustomizeShopScreen(
                                     if (!unlocked) {
                                         Text(
                                             text = if (theme.isPaidOnly) {
-                                                "Paid Exclusive • ${theme.priceLabel}"
+                                                "Paid Exclusive • ${currency.formatUsd(theme.priceUsd)}"
                                             } else if (isProActive) {
                                                 "${theme.coinPrice} Coins • Pro $adCount/${theme.adsRequired} (No Ads)"
                                             } else {
@@ -1017,7 +1023,7 @@ fun CustomizeShopScreen(
                                     TopPillBadge(text = if (theme.isFree) "FREE" else "OWNED")
                                 } else if (theme.isPaidOnly) {
                                     TopPillBadge(
-                                        text = theme.priceLabel,
+                                        text = currency.formatUsd(theme.priceUsd),
                                         icon = Icons.Filled.Lock,
                                         backgroundColor = palette.softFill,
                                         borderColor = palette.heading
@@ -1198,7 +1204,7 @@ fun CustomizeShopScreen(
                                     if (!unlocked) {
                                         Text(
                                             text = if (logo.isPaidOnly) {
-                                                "Paid Exclusive • ${logo.priceLabel}"
+                                                "Paid Exclusive • ${currency.formatUsd(logo.priceUsd)}"
                                             } else if (isProActive) {
                                                 "${logo.coinPrice} Coins • Pro $adCount/${logo.adsRequired} (No Ads)"
                                             } else {
@@ -1222,7 +1228,7 @@ fun CustomizeShopScreen(
                                     TopPillBadge(text = if (logo.isFree) "FREE" else "OWNED")
                                 } else if (logo.isPaidOnly) {
                                     TopPillBadge(
-                                        text = logo.priceLabel,
+                                        text = currency.formatUsd(logo.priceUsd),
                                         icon = Icons.Filled.Lock,
                                         backgroundColor = palette.softFill,
                                         borderColor = palette.heading
@@ -1240,7 +1246,7 @@ fun CustomizeShopScreen(
                                 Spacer(Modifier.height(10.dp))
                                 StickerButton(
                                     text = when {
-                                        !galleryLogoUnlocked -> "Unlock Paid Gallery Logo (${logo.priceLabel})"
+                                        !galleryLogoUnlocked -> "Unlock Paid Gallery Logo (${currency.formatUsd(logo.priceUsd)})"
                                         localPrefs.galleryLogoPath.isBlank() -> "Pick Logo from Gallery"
                                         else -> "Change Gallery Logo"
                                     },
@@ -1488,7 +1494,7 @@ fun CustomizeShopScreen(
                                 Text("+${pack.coins} Lastic Coins", style = MaterialTheme.typography.bodyMedium, color = palette.accent)
                             }
                             TopPillBadge(
-                                text = pack.priceLabel,
+                                text = currency.formatUsd(pack.priceUsd),
                                 icon = Icons.Filled.MonetizationOn,
                                 backgroundColor = palette.primary,
                                 textColor = palette.onPrimary,

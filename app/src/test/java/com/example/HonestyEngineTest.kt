@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.data.currency.CurrencyCatalog
 import com.example.data.engine.CheckInClaim
 import com.example.data.engine.CheckInOutcome
 import com.example.data.engine.HonestyEngine
@@ -41,6 +42,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class HonestyEngineTest {
 
@@ -561,6 +563,41 @@ class HonestyEngineTest {
         assertEquals(2, decoded.doodleStrokes.size)
         assertEquals(3, decoded.doodleStrokes[0].points.size)
         assertEquals(0xFFFF7A2FL, decoded.doodleStrokes[0].colorHex)
+    }
+
+    @Test
+    fun `currency detection, formatting, cache codec, and USD fallback work accurately`() {
+        assertEquals("INR", CurrencyCatalog.detectCurrencyCode(Locale.US, "Asia/Kolkata"))
+        assertEquals("GBP", CurrencyCatalog.detectCurrencyCode(Locale.US, "Europe/London"))
+        assertEquals("EUR", CurrencyCatalog.detectCurrencyCode(Locale.US, "Europe/Berlin"))
+        assertEquals("EUR", CurrencyCatalog.detectCurrencyCode(Locale.FRANCE, "UTC"))
+        assertEquals("USD", CurrencyCatalog.detectCurrencyCode(Locale.US, "America/New_York"))
+
+        val parsed = CurrencyCatalog.parseFrankfurterRatesResponse(
+            """{"amount":1.0,"base":"USD","date":"2026-12-24","rates":{"EUR":0.92,"GBP":0.79,"INR":85.0,"JPY":154.0}}"""
+        )
+        assertNotNull(parsed)
+        assertEquals(85.0, parsed?.get("INR") ?: 0.0, 0.001)
+
+        val sampleRates = mapOf("USD" to 1.0, "INR" to 85.0, "EUR" to 0.92, "GBP" to 0.79, "JPY" to 154.0)
+        val roundtrip = CurrencyCatalog.decodeRatesJson(CurrencyCatalog.encodeRatesJson(sampleRates))
+        assertEquals(85.0, roundtrip["INR"] ?: 0.0, 0.001)
+        assertEquals(0.92, roundtrip["EUR"] ?: 0.0, 0.001)
+
+        val inrText = CurrencyCatalog.formatAmount(1.99, "INR", roundtrip)
+        assertTrue("Expected INR symbol in '$inrText'", inrText.contains("₹"))
+        val eurText = CurrencyCatalog.formatAmount(4.99, "EUR", roundtrip, "/mo")
+        assertTrue("Expected EUR symbol and suffix in '$eurText'", eurText.contains("€") && eurText.endsWith("/mo"))
+        val gbpText = CurrencyCatalog.formatAmount(29.99, "GBP", roundtrip, "/yr")
+        assertTrue("Expected GBP symbol and suffix in '$gbpText'", gbpText.contains("£") && gbpText.endsWith("/yr"))
+        val jpyText = CurrencyCatalog.formatAmount(1.00, "JPY", roundtrip)
+        assertTrue("Expected JPY with no decimals in '$jpyText'", !jpyText.contains("."))
+
+        // Missing rate falls back gracefully to USD
+        val fallback = CurrencyCatalog.formatAmount(4.99, "INR", mapOf("USD" to 1.0))
+        assertTrue("Expected USD fallback in '$fallback'", fallback.contains("$") && fallback.contains("4.99"))
+
+        assertEquals(12L * 60L * 60L * 1000L, CurrencyCatalog.CACHE_TTL_MS)
     }
 }
 
