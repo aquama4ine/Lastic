@@ -11,7 +11,6 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -57,9 +56,6 @@ class EmberOverlayBlocker(private val context: Context) {
     ) {
         mainHandler.post {
             if (overlayView != null) return@post
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
-                return@post
-            }
             // Hide the compact top reminder while full-screen gate is visible
             dismissTopReminderInternal()
 
@@ -103,9 +99,9 @@ class EmberOverlayBlocker(private val context: Context) {
                 setPadding(dp(12), 0, dp(12), dp(20))
             }
 
-            var remaining = delaySeconds.coerceIn(10, 60)
+            var remaining = delaySeconds.coerceIn(10, 300)
             val timerBox = TextView(context).apply {
-                text = "${remaining}s"
+                text = formatCountdown(remaining)
                 textSize = 44f
                 typeface = fredoka
                 gravity = Gravity.CENTER
@@ -130,13 +126,13 @@ class EmberOverlayBlocker(private val context: Context) {
                     setColor(Color.parseColor("#111111"))
                 }
                 setOnClickListener {
-                    dismiss()
+                    dismissOverlayNow()
                     onCloseIncognito()
                 }
             }
 
             val continueButton = Button(context).apply {
-                text = "WAIT ${remaining}S TO CONTINUE"
+                text = "WAIT ${formatCountdown(remaining).uppercase()} TO CONTINUE"
                 textSize = 13f
                 typeface = fredoka
                 setTextColor(Color.parseColor("#6E6E6E"))
@@ -149,7 +145,7 @@ class EmberOverlayBlocker(private val context: Context) {
                     setStroke(dp(2), Color.parseColor("#D4D4D4"))
                 }
                 setOnClickListener {
-                    dismiss()
+                    dismissOverlayNow()
                     onContinueAfterDelay()
                 }
             }
@@ -200,13 +196,13 @@ class EmberOverlayBlocker(private val context: Context) {
                         if (overlayView == null) return
                         if (remaining > 0) {
                             remaining -= 1
-                            timerBox.text = "${remaining}s"
+                            timerBox.text = formatCountdown(remaining)
                             if (remaining == 0) {
                                 continueButton.isEnabled = true
-                                continueButton.text = "OPEN 12 FPS LAG MODE"
+                                continueButton.text = "CONTINUE (15M PASS)"
                                 continueButton.setTextColor(Color.BLACK)
                             } else {
-                                continueButton.text = "WAIT ${remaining}S TO CONTINUE"
+                                continueButton.text = "WAIT ${formatCountdown(remaining).uppercase()} TO CONTINUE"
                             }
                             mainHandler.postDelayed(this, 1000L)
                         }
@@ -236,9 +232,6 @@ class EmberOverlayBlocker(private val context: Context) {
     ) {
         mainHandler.post {
             if (overlayView != null) return@post
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
-                return@post
-            }
 
             val badgeText = if (streakDays > 0) {
                 val unit = if (streakDays == 1L) "DAY" else "DAYS"
@@ -472,28 +465,37 @@ class EmberOverlayBlocker(private val context: Context) {
         }
     }
 
+    private fun dismissOverlayNow() {
+        countdownRunnable?.let { mainHandler.removeCallbacks(it) }
+        countdownRunnable = null
+        val view = overlayView ?: return
+        overlayView = null
+        try {
+            windowManager.removeView(view)
+        } catch (_: Throwable) {
+        }
+    }
+
     fun dismiss() {
         mainHandler.post {
-            countdownRunnable?.let { mainHandler.removeCallbacks(it) }
-            countdownRunnable = null
             dismissTopReminderInternal()
-            val view = overlayView ?: return@post
-            try {
-                windowManager.removeView(view)
-            } catch (_: Throwable) {
-            } finally {
-                overlayView = null
-            }
+            dismissOverlayNow()
+        }
+    }
+
+    private fun formatCountdown(totalSeconds: Int): String {
+        val safe = totalSeconds.coerceAtLeast(0)
+        return if (safe >= 60) {
+            val mins = safe / 60
+            val secs = safe % 60
+            String.format(java.util.Locale.US, "%d:%02d", mins, secs)
+        } else {
+            "${safe}s"
         }
     }
 
     private fun overlayLayoutType(): Int {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
+        return WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
     }
 
     private fun resolveStatusBarHeight(): Int {

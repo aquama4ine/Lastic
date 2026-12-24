@@ -134,7 +134,7 @@ object LocalAccountJsonCodec {
             soundVolume = obj.optDouble("soundVolume", 0.85),
             soundMuted = obj.optBoolean("soundMuted", false),
             hapticsEnabled = obj.optBoolean("hapticsEnabled", true),
-            respectSilentMode = obj.optBoolean("respectSilentMode", true),
+            respectSilentMode = obj.optBoolean("respectSilentMode", false),
             notifyRiskHours = obj.optBoolean("notifyRiskHours", true),
             notifyQuietHours = obj.optBoolean("notifyQuietHours", true),
             neutralNotifications = obj.optBoolean("neutralNotifications", true),

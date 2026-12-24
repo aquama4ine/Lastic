@@ -393,6 +393,7 @@ enum class AppLogoStyle(
     val title: String,
     val subtitle: String,
     val priceUsd: Double,
+    val launcherLabel: String = "Lastic",
     val unlockTier: UnlockTier = if (priceUsd <= 0.0) UnlockTier.FREE else UnlockTier.COINS_OR_ADS
 ) {
     HOLLOW_CREST(
@@ -400,6 +401,7 @@ enum class AppLogoStyle(
         title = "Lumen Crest",
         subtitle = "Matte beetle crest with glowing antennae",
         priceUsd = 0.0,
+        launcherLabel = "Lastic",
         unlockTier = UnlockTier.FREE
     ),
     CUTE_PAW(
@@ -407,13 +409,15 @@ enum class AppLogoStyle(
         title = "Mochi Paw",
         subtitle = "Soft rounded kitty paw emblem",
         priceUsd = 0.0,
+        launcherLabel = "Mochi Paw",
         unlockTier = UnlockTier.FREE
     ),
     CALCULATOR_STEALTH(
         key = "calculator",
         title = "Calculator Vault",
-        subtitle = "Stealthy minimal calculator crest & Home shortcut",
+        subtitle = "Stealthy minimal calculator crest & app name",
         priceUsd = 0.0,
+        launcherLabel = "Calculator",
         unlockTier = UnlockTier.FREE
     ),
     CYAN_NOTE(
@@ -421,6 +425,7 @@ enum class AppLogoStyle(
         title = "Idol Beat",
         subtitle = "Mint music note & twin-tail charm",
         priceUsd = 0.99,
+        launcherLabel = "Idol Beat",
         unlockTier = UnlockTier.COINS_OR_ADS
     ),
     SAKURA_RIBBON(
@@ -428,13 +433,15 @@ enum class AppLogoStyle(
         title = "Sakura Blossom",
         subtitle = "Five-petal flower & sweet ribbon",
         priceUsd = 0.99,
+        launcherLabel = "Sakura",
         unlockTier = UnlockTier.COINS_OR_ADS
     ),
     STEALTH_NOTES(
         key = "stealth_notes",
         title = "Focus Notes",
-        subtitle = "Discreet study notebook crest",
+        subtitle = "Discreet study notebook icon & app name",
         priceUsd = 0.99,
+        launcherLabel = "Focus Notes",
         unlockTier = UnlockTier.COINS_OR_ADS
     ),
     KNIGHT_SEAL(
@@ -442,6 +449,7 @@ enum class AppLogoStyle(
         title = "Soul Lantern",
         subtitle = "Glowing pale cyan void charm",
         priceUsd = 1.49,
+        launcherLabel = "Soul Lantern",
         unlockTier = UnlockTier.PAID_ONLY
     ),
     HORNET_MASK(
@@ -449,6 +457,7 @@ enum class AppLogoStyle(
         title = "Crimson Silk Crest",
         subtitle = "Pointed silk mask crest with ruby glow",
         priceUsd = 1.49,
+        launcherLabel = "Crimson Silk",
         unlockTier = UnlockTier.PAID_ONLY
     ),
     CUSTOM_LOGO(
@@ -456,6 +465,7 @@ enum class AppLogoStyle(
         title = "Custom Logo Studio",
         subtitle = "Design your own crest shape & colors (Free studio!)",
         priceUsd = 0.0,
+        launcherLabel = "My Crest",
         unlockTier = UnlockTier.FREE
     ),
     CUSTOM_GALLERY_LOGO(
@@ -463,6 +473,7 @@ enum class AppLogoStyle(
         title = "Gallery Photo Logo",
         subtitle = "Upload any photo from your gallery for your app crest & shortcut",
         priceUsd = 1.99,
+        launcherLabel = "Photo Crest",
         unlockTier = UnlockTier.PAID_ONLY
     );
 

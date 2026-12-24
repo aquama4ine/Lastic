@@ -6,6 +6,7 @@ import com.example.data.model.RankTier
 import com.example.data.model.UserProfile
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -60,6 +61,7 @@ data class KidSafeContentItem(
 object HonestyEngine {
 
     const val DAILY_XP_CAP = 200L
+    const val DAY_MS = 86_400_000L
 
     /** XP needed to advance from [level] to [level] + 1: 100 + 100 * level */
     fun xpNeededForLevel(level: Long): Long = 100L + 100L * level.coerceAtLeast(1L)
@@ -89,6 +91,93 @@ object HonestyEngine {
         return Triple(xp, level, daily)
     }
 
+    /**
+     * Exact full 24-hour clean days elapsed since [streakStartMs].
+     * Beating urges on Day 0 stays at 0 days until a full 24 hours pass.
+     */
+    fun computeCleanDaysFromStart(streakStartMs: Long, nowMs: Long): Long {
+        if (streakStartMs <= 0L || nowMs <= streakStartMs) return 0L
+        return (nowMs - streakStartMs) / DAY_MS
+    }
+
+    /** Milliseconds remaining until the next full 24-hour day milestone. */
+    fun remainingMsUntilNextDay(streakStartMs: Long, nowMs: Long): Long {
+        if (streakStartMs <= 0L || nowMs <= streakStartMs) return DAY_MS
+        val remainder = (nowMs - streakStartMs) % DAY_MS
+        return if (remainder == 0L) DAY_MS else DAY_MS - remainder
+    }
+
+    fun formatNextDayCountdown(remainingMs: Long): String {
+        val totalMinutes = (remainingMs.coerceAtLeast(0L) + 59_999L) / 60_000L
+        val hours = totalMinutes / 60L
+        val minutes = totalMinutes % 60L
+        return when {
+            hours > 0L -> "${hours}h ${minutes}m"
+            minutes > 0L -> "${minutes}m"
+            else -> "< 1m"
+        }
+    }
+
+    /**
+     * Computes the maximum plausible clean days given account creation or earliest urge timestamp,
+     * returning null if neither timestamp is available.
+     */
+    fun maxPlausibleDays(createdAtMs: Long?, earliestUrgeMs: Long?, nowMs: Long): Long? {
+        val referenceMs = when {
+            createdAtMs != null && createdAtMs > 0L && earliestUrgeMs != null && earliestUrgeMs > 0L ->
+                minOf(createdAtMs, earliestUrgeMs)
+            createdAtMs != null && createdAtMs > 0L -> createdAtMs
+            earliestUrgeMs != null && earliestUrgeMs > 0L -> earliestUrgeMs
+            else -> return null
+        }
+        return if (nowMs <= referenceMs) 0L else (nowMs - referenceMs) / DAY_MS
+    }
+
+    /**
+     * Resolves the persisted streak start anchor (epoch ms). If no valid anchor exists yet,
+     * repairs previously inflated urge-counted streaks using [createdAtMs] or [earliestUrgeMs].
+     */
+    fun reconcileStreakStartMs(
+        existingStartMs: Long,
+        savedStreakDays: Long,
+        createdAtMs: Long?,
+        earliestUrgeMs: Long?,
+        nowMs: Long
+    ): Long {
+        if (existingStartMs in 1L..nowMs) return existingStartMs
+        val maxDays = maxPlausibleDays(createdAtMs, earliestUrgeMs, nowMs)
+        val safeDays = if (maxDays != null) {
+            savedStreakDays.coerceIn(0L, maxDays)
+        } else {
+            savedStreakDays.coerceAtLeast(0L)
+        }
+        return (nowMs - safeDays * DAY_MS).coerceAtLeast(1L)
+    }
+
+    @Deprecated("Use computeCleanDaysFromStart with persisted streakStartMs for exact 24h days")
+    fun computeNextCleanStreakDays(
+        currentStreakDays: Long,
+        lastCleanDate: String,
+        today: LocalDate = LocalDate.now()
+    ): Long {
+        if (currentStreakDays <= 0L) return 1L
+        val last = runCatching { LocalDate.parse(lastCleanDate) }.getOrNull() ?: return currentStreakDays
+        val daysBetween = ChronoUnit.DAYS.between(last, today)
+        return if (daysBetween > 0L) currentStreakDays + daysBetween else currentStreakDays
+    }
+
+    @Deprecated("Use computeCleanDaysFromStart with persisted streakStartMs for exact 24h days")
+    fun advanceStreakForNewDay(
+        currentStreakDays: Long,
+        lastCleanDate: String,
+        today: LocalDate = LocalDate.now()
+    ): Pair<Long, Boolean> {
+        if (currentStreakDays <= 0L) return currentStreakDays to false
+        val last = runCatching { LocalDate.parse(lastCleanDate) }.getOrNull() ?: return currentStreakDays to false
+        val daysBetween = ChronoUnit.DAYS.between(last, today)
+        return if (daysBetween > 0L) (currentStreakDays + daysBetween) to true else currentStreakDays to false
+    }
+
     fun evaluateCheckIn(
         claim: CheckInClaim,
         canObserveBehavior: Boolean,
@@ -98,7 +187,9 @@ object HonestyEngine {
         insultLevel: InsultLevel,
         currentProfile: UserProfile,
         currentWeekId: String,
-        seedIndex: Int = 0
+        seedIndex: Int = 0,
+        @Suppress("UNUSED_PARAMETER") today: LocalDate = LocalDate.now(),
+        streakDaysAfter: Long = currentProfile.streakDays
     ): CheckInOutcome {
         return when (claim) {
             CheckInClaim.BEAT_URGE -> {
@@ -133,9 +224,11 @@ object HonestyEngine {
                         currentProfile.dailyXpEarned,
                         25L
                     )
-                    val newStreak = currentProfile.streakDays + 1L
-                    val milestone = listOf(3, 7, 14, 30, 60, 90, 180, 365)
-                        .firstOrNull { it.toLong() == newStreak }
+                    val milestone = if (streakDaysAfter > currentProfile.streakDays) {
+                        listOf(3, 7, 14, 30, 60, 90, 180, 365).firstOrNull { it.toLong() == streakDaysAfter }
+                    } else {
+                        null
+                    }
                     CheckInOutcome.HonestWin(
                         xpAwarded = 25L,
                         leveledUp = newLevel > currentProfile.level,

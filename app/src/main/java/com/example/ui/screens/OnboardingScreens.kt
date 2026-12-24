@@ -69,7 +69,6 @@ import com.example.audio.SoundEngine
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.onGoogleSignInClicked
 import com.example.data.model.BlazeMood
-import com.example.data.model.SoundPack
 import com.example.ui.components.BlazeMascot
 import com.example.ui.components.BlazeSpeechRow
 import com.example.ui.components.ProgressPillBar
@@ -935,7 +934,7 @@ fun FreeVsProScreen(
         BlazeSpeechRow(
             mood = if (currentProActive) BlazeMood.PROUD else BlazeMood.HAPPY,
             message = if (currentProActive) {
-                "Lastic Pro is unlocked! Try the signature sound packs and brain-reset games."
+                "Lastic Pro is unlocked! Enjoy your brain-reset games and extra guards."
             } else {
                 "Everything that blocks porn & tracks streaks stays 100% free forever."
             }
@@ -950,7 +949,7 @@ fun FreeVsProScreen(
             Spacer(Modifier.height(8.dp))
             listOf(
                 "Incognito browser blocker + screen overlay shield",
-                "Delay gate (10-60s) & 12 FPS Lag mode",
+                "Delay gate (10s-5m) & 12 FPS Lag mode",
                 "20s video warning popups",
                 "Streak ring, Urge Mode, workouts & Honesty Engine",
                 "Quests, ranks, badges & accountability buddy"
@@ -976,7 +975,6 @@ fun FreeVsProScreen(
             TopPillBadge(text = "LASTIC PRO (WORTH EVERY CENT)", backgroundColor = pal.accentSoft, borderColor = pal.accent)
             Spacer(Modifier.height(8.dp))
             listOf(
-                "4 Signature Sound Packs: Taiko Drums, Crystal Synth, 8-Bit Spark, Thunder Focus",
                 "Strict Anti-Bypass Math Guard after Delay Gate countdown",
                 "2 Exclusive Urge Games: Memory Lastic Match & Speed Math Sprint",
                 "Bigger clean shows, recipes & calming loops allowlist",
@@ -991,29 +989,6 @@ fun FreeVsProScreen(
                     Text(feat, style = MaterialTheme.typography.bodyMedium, color = pal.heading)
                 }
             }
-
-            if (soundEngine != null) {
-                Spacer(Modifier.height(10.dp))
-                Text("PREVIEW PRO SOUND PACKS (TAP TO HEAR)", style = MaterialTheme.typography.labelSmall, color = pal.secondary)
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SoundPack.entries.filter { it.proOnly }.forEach { pack ->
-                        StickerButton(
-                            text = pack.title,
-                            onClick = { soundEngine.previewSoundPack(pack) },
-                            style = StickerButtonStyle.SECONDARY_WHITE,
-                            height = 42.dp,
-                            leadingIcon = Icons.AutoMirrored.Filled.VolumeUp,
-                            modifier = Modifier.width(152.dp)
-                        )
-                    }
-                }
-            }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -1025,7 +1000,7 @@ fun FreeVsProScreen(
             Text("How Lastic Pro Works", style = MaterialTheme.typography.titleMedium, color = pal.heading)
             Spacer(Modifier.height(4.dp))
             Text(
-                "1. Tap Try Pro Free for 7 days — unlocks Pro sound packs, Strict Math Guard, Memory/Math urge games, and full stats immediately.\n" +
+                "1. Tap Try Pro Free for 7 days — unlocks Strict Math Guard, Memory/Math urge games, and full stats immediately.\n" +
                     "2. Syncs across your Google account & Desktop Extension.\n" +
                     "3. Cancel or switch back to Free anytime in one tap. Google Play Billing handles real charges on release builds.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -1089,7 +1064,7 @@ fun FreeVsProScreen(
             onClick = {
                 soundEngine?.playMilestoneFanfare()
                 onSelectPlan(selectedPlan, true)
-                statusNote = "Pro unlocked! All 5 sound packs, Strict Math Guard, Pro urge games, and full insights are now active."
+                statusNote = "Pro unlocked! Strict Math Guard, Pro urge games, and full insights are now active."
             },
             style = if (currentProActive) StickerButtonStyle.EMBER_ORANGE else StickerButtonStyle.PRIMARY_BLACK,
             testTag = "pro_start_trial"

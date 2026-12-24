@@ -3,6 +3,7 @@ package com.example.data.local
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -73,7 +74,17 @@ data class LocalSecurityPrefs(
     val activeLocalUsername: String = "",
     val pendingMigrationLocalUsername: String = "",
     val localAccountsJson: String = "{}",
-    val cachedStreakDays: Long = 0L
+    val cachedStreakDays: Long = 0L,
+    val blockedSessionOpened: Boolean = false,
+    val blockedDeclinedAll: Boolean = false,
+    val blockedDeclineStartMs: Long = 0L,
+    val blockedWatchPassUntilMs: Long = 0L,
+    val pendingCheckInAfterClose: Boolean = false,
+    val activeFlaggedBrowserPkg: String = "",
+    val bgmEnabled: Boolean = true,
+    val bgmVolume: Float = 0.30f,
+    val audioSilentDefaultFixed: Boolean = false,
+    val streakStartMsByUserJson: String = "{}"
 ) {
     val activeMascot: MascotStyle get() = MascotStyle.fromKey(activeMascotKey)
     val activeTheme: AppThemeStyle get() = AppThemeStyle.fromKey(activeThemeKey)
@@ -103,6 +114,15 @@ data class LocalSecurityPrefs(
             obj.optInt("$category:$key", 0).coerceAtLeast(0)
         } catch (_: Exception) {
             0
+        }
+    }
+
+    fun streakStartMsFor(userId: String): Long {
+        if (userId.isBlank()) return 0L
+        return try {
+            JSONObject(streakStartMsByUserJson).optLong(userId, 0L).coerceAtLeast(0L)
+        } catch (_: Exception) {
+            0L
         }
     }
 
@@ -166,6 +186,16 @@ class LocalPrefsStore(private val context: Context) {
         val PENDING_MIGRATION_LOCAL_USERNAME = stringPreferencesKey("pending_migration_local_username")
         val LOCAL_ACCOUNTS_JSON = stringPreferencesKey("local_accounts_json")
         val CACHED_STREAK_DAYS = longPreferencesKey("cached_streak_days")
+        val BLOCKED_SESSION_OPENED = booleanPreferencesKey("blocked_session_opened")
+        val BLOCKED_DECLINED_ALL = booleanPreferencesKey("blocked_declined_all")
+        val BLOCKED_DECLINE_START_MS = longPreferencesKey("blocked_decline_start_ms")
+        val BLOCKED_WATCH_PASS_UNTIL_MS = longPreferencesKey("blocked_watch_pass_until_ms")
+        val PENDING_CHECK_IN_AFTER_CLOSE = booleanPreferencesKey("pending_check_in_after_close")
+        val ACTIVE_FLAGGED_BROWSER_PKG = stringPreferencesKey("active_flagged_browser_pkg")
+        val BGM_ENABLED = booleanPreferencesKey("bgm_enabled")
+        val BGM_VOLUME = floatPreferencesKey("bgm_volume")
+        val AUDIO_SILENT_DEFAULT_FIXED = booleanPreferencesKey("audio_silent_default_fixed")
+        val STREAK_START_MS_BY_USER_JSON = stringPreferencesKey("streak_start_ms_by_user_json")
     }
 
     private val defaultFreeMascots = MascotStyle.entries.filter { it.isFree }.map { it.key }.toSet()
@@ -218,7 +248,17 @@ class LocalPrefsStore(private val context: Context) {
             activeLocalUsername = p[Keys.ACTIVE_LOCAL_USERNAME] ?: "",
             pendingMigrationLocalUsername = p[Keys.PENDING_MIGRATION_LOCAL_USERNAME] ?: "",
             localAccountsJson = p[Keys.LOCAL_ACCOUNTS_JSON] ?: "{}",
-            cachedStreakDays = p[Keys.CACHED_STREAK_DAYS] ?: 0L
+            cachedStreakDays = p[Keys.CACHED_STREAK_DAYS] ?: 0L,
+            blockedSessionOpened = p[Keys.BLOCKED_SESSION_OPENED] ?: false,
+            blockedDeclinedAll = p[Keys.BLOCKED_DECLINED_ALL] ?: false,
+            blockedDeclineStartMs = p[Keys.BLOCKED_DECLINE_START_MS] ?: 0L,
+            blockedWatchPassUntilMs = p[Keys.BLOCKED_WATCH_PASS_UNTIL_MS] ?: 0L,
+            pendingCheckInAfterClose = p[Keys.PENDING_CHECK_IN_AFTER_CLOSE] ?: false,
+            activeFlaggedBrowserPkg = p[Keys.ACTIVE_FLAGGED_BROWSER_PKG] ?: "",
+            bgmEnabled = p[Keys.BGM_ENABLED] ?: true,
+            bgmVolume = (p[Keys.BGM_VOLUME] ?: 0.30f).coerceIn(0f, 1f),
+            audioSilentDefaultFixed = p[Keys.AUDIO_SILENT_DEFAULT_FIXED] ?: false,
+            streakStartMsByUserJson = p[Keys.STREAK_START_MS_BY_USER_JSON] ?: "{}"
         )
     }
 
@@ -275,7 +315,7 @@ class LocalPrefsStore(private val context: Context) {
 
     suspend fun setDelaySeconds(seconds: Int) {
         context.emberDataStore.edit { p ->
-            p[Keys.DELAY_SECONDS] = seconds.coerceIn(10, 60)
+            p[Keys.DELAY_SECONDS] = seconds.coerceIn(10, 300)
         }
     }
 
@@ -306,6 +346,77 @@ class LocalPrefsStore(private val context: Context) {
     suspend fun setCachedStreakDays(days: Long) {
         context.emberDataStore.edit { p ->
             p[Keys.CACHED_STREAK_DAYS] = days.coerceAtLeast(0L)
+        }
+    }
+
+    suspend fun setBgmEnabled(enabled: Boolean) {
+        context.emberDataStore.edit { p ->
+            p[Keys.BGM_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setBgmVolume(volume: Float) {
+        context.emberDataStore.edit { p ->
+            p[Keys.BGM_VOLUME] = volume.coerceIn(0f, 1f)
+        }
+    }
+
+    suspend fun markAudioSilentDefaultFixed() {
+        context.emberDataStore.edit { p ->
+            p[Keys.AUDIO_SILENT_DEFAULT_FIXED] = true
+        }
+    }
+
+    suspend fun setStreakStartMs(userId: String, epochMs: Long) {
+        if (userId.isBlank()) return
+        val safeMs = epochMs.coerceAtLeast(0L)
+        context.emberDataStore.edit { p ->
+            val root = parseAccountsJson(p[Keys.STREAK_START_MS_BY_USER_JSON])
+            root.put(userId, safeMs)
+            p[Keys.STREAK_START_MS_BY_USER_JSON] = root.toString()
+        }
+    }
+
+    suspend fun markBlockedSessionDetected(browserPkg: String) {
+        context.emberDataStore.edit { p ->
+            p[Keys.BLOCKED_SESSION_OPENED] = true
+            p[Keys.ACTIVE_FLAGGED_BROWSER_PKG] = browserPkg
+        }
+    }
+
+    suspend fun grantWatchPassAfterDelay(browserPkg: String, passDurationMs: Long = 15 * 60_000L) {
+        val now = System.currentTimeMillis()
+        context.emberDataStore.edit { p ->
+            p[Keys.BLOCKED_SESSION_OPENED] = true
+            p[Keys.BLOCKED_DECLINED_ALL] = true
+            p[Keys.BLOCKED_DECLINE_START_MS] = now
+            p[Keys.BLOCKED_WATCH_PASS_UNTIL_MS] = now + passDurationMs
+            p[Keys.PENDING_CHECK_IN_AFTER_CLOSE] = true
+            p[Keys.ACTIVE_FLAGGED_BROWSER_PKG] = browserPkg
+        }
+    }
+
+    suspend fun markPendingCheckInAfterClose() {
+        context.emberDataStore.edit { p ->
+            p[Keys.PENDING_CHECK_IN_AFTER_CLOSE] = true
+            p[Keys.ACTIVE_FLAGGED_BROWSER_PKG] = ""
+        }
+    }
+
+    suspend fun clearPendingCheckInFlag() {
+        context.emberDataStore.edit { p ->
+            p[Keys.PENDING_CHECK_IN_AFTER_CLOSE] = false
+        }
+    }
+
+    suspend fun clearBlockerSessionEvidence() {
+        context.emberDataStore.edit { p ->
+            p[Keys.BLOCKED_SESSION_OPENED] = false
+            p[Keys.BLOCKED_DECLINED_ALL] = false
+            p[Keys.BLOCKED_DECLINE_START_MS] = 0L
+            p[Keys.BLOCKED_WATCH_PASS_UNTIL_MS] = 0L
+            p[Keys.PENDING_CHECK_IN_AFTER_CLOSE] = false
+            p[Keys.ACTIVE_FLAGGED_BROWSER_PKG] = ""
         }
     }
 

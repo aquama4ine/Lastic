@@ -2,10 +2,8 @@ package com.example.protection
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.example.MainActivity
@@ -22,8 +20,13 @@ import kotlinx.coroutines.launch
 
 /**
  * Privacy-first browser friction engine.
- * Detects incognito/private browser windows, adult website cues, and video playback
- * to immediately post a STOP notification and launch Delay Gate / Overlay / Lag Mode.
+ * - Detects ACTIVE incognito/private browser windows (ignoring normal menus/toggles)
+ *   and adult domains in the URL bar/title (ignoring normal page body text).
+ * - Works from the background even when Lastic is not open in Recents.
+ * - Resets cleanly after exiting incognito so it fires every single time.
+ * - Grants a real 15-minute watch pass after waiting out the full delay timer
+ *   (leaving only a compact dismissible top streak reminder).
+ * - Triggers the Honesty Check-In AFTER the user closes/leaves the browser.
  * NEVER logs or stores URLs, page titles, or browsing content.
  */
 class EmberBlockerAccessibilityService : AccessibilityService() {
@@ -37,50 +40,110 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
     private var lastGateLaunchMs: Long = 0L
     private var lastStopNotifMs: Long = 0L
     private var lastTreeScanMs: Long = 0L
-    private var lastAlertWasVideo: Boolean = false
     private var lastAlertWasAdult: Boolean = false
-    private var warningShownForCurrentVisit: Boolean = false
     private var topReminderSnoozeUntilMs: Long = 0L
+    private var consecutiveCleanScans: Int = 0
+    private var activeFlaggedBrowserPkg: String = ""
+    private var watchPassUntilMs: Long = 0L
+    private var pendingBrowserCloseCheck: Runnable? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        localPrefsStore = LocalPrefsStore(this)
-        overlayBlocker = EmberOverlayBlocker(this)
+        ensureInitialized()
         ProtectionMonitor.refreshPermissions(this)
         StopAlertNotifier.ensureChannels(this)
+        serviceScope.launch {
+            val prefs = runCatching { localPrefsStore?.prefsFlow?.first() }.getOrNull() ?: return@launch
+            watchPassUntilMs = prefs.blockedWatchPassUntilMs
+            if (prefs.activeFlaggedBrowserPkg.isNotBlank()) {
+                activeFlaggedBrowserPkg = prefs.activeFlaggedBrowserPkg
+            }
+            ProtectionMonitor.syncFromPrefs(
+                blockedOpened = prefs.blockedSessionOpened,
+                declinedAll = prefs.blockedDeclinedAll,
+                declineStartMs = prefs.blockedDeclineStartMs,
+                watchPassUntilMs = prefs.blockedWatchPassUntilMs
+            )
+        }
+    }
+
+    private fun ensureInitialized() {
+        if (localPrefsStore == null) {
+            localPrefsStore = LocalPrefsStore(this)
+        }
+        if (overlayBlocker == null) {
+            overlayBlocker = EmberOverlayBlocker(this)
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        ensureInitialized()
         val pkg = event.packageName?.toString() ?: return
-        if (pkg == packageName) return
+        if (pkg == packageName) {
+            // User switched into Lastic directly; cancel any duplicate close launch
+            cancelPendingBrowserCloseCheck()
+            return
+        }
+        if (isIgnoredTransientPackage(pkg)) return
 
+        val inBrowser = isBrowserPackage(pkg)
         val eventNow = System.currentTimeMillis()
+
+        // If user switched out of the flagged browser to another real app/home screen, schedule post-close check-in
+        if (!inBrowser) {
+            if (activeFlaggedBrowserPkg.isNotBlank() &&
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            ) {
+                scheduleCheckInAfterBrowserClosed()
+            }
+            return
+        }
+
+        // User is back inside a browser; cancel any pending close check-in
+        cancelPendingBrowserCloseCheck()
+
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            eventNow - lastTreeScanMs < 400L
+            eventNow - lastTreeScanMs < 350L
         ) {
             return
         }
         lastTreeScanMs = eventNow
 
-        val root = rootInActiveWindow ?: return
-        val cue = scanTreeForPrivateOrVideoCue(root)
-        val inBrowser = isBrowserPackage(pkg)
-        val shouldWarnStop = cue.isIncognito || cue.isAdultSite || (cue.hasVideoPlayback && inBrowser)
+        val cue = scanActiveBrowserWindows(pkg)
+        val shouldBlockSession = cue.isIncognito || cue.isAdultSite
 
-        if (shouldWarnStop) {
+        if (shouldBlockSession) {
+            consecutiveCleanScans = 0
+            activeFlaggedBrowserPkg = pkg
             val now = System.currentTimeMillis()
-            val escalated = (cue.hasVideoPlayback && !lastAlertWasVideo) || (cue.isAdultSite && !lastAlertWasAdult)
-            if (now - lastStopNotifMs >= 12_000L || escalated) {
+
+            // Respect persisted 15-minute watch pass after user waited out the full delay timer
+            val hasActivePass = watchPassUntilMs > now || ProtectionMonitor.state.value.watchPassUntilMs > now
+            if (blockedStartedMs == 0L) {
+                blockedStartedMs = now
+                ProtectionMonitor.onBlockedContextDetected()
+                serviceScope.launch {
+                    localPrefsStore?.markBlockedSessionDetected(pkg)
+                }
+            }
+
+            if (hasActivePass) {
+                // User already waited out the full timer: let them browse, only show compact top tsundere banner
+                if (now >= topReminderSnoozeUntilMs) {
+                    showTopStreakReminderIfAllowed()
+                }
+                ProtectionMonitor.tickBlockedSecondsIfActive()
+                return
+            }
+
+            // Warn via notification while blocked
+            val escalated = cue.isAdultSite && !lastAlertWasAdult
+            if (now - lastStopNotifMs >= 18_000L || escalated) {
                 lastStopNotifMs = now
-                lastAlertWasVideo = cue.hasVideoPlayback
                 lastAlertWasAdult = cue.isAdultSite
                 serviceScope.launch {
-                    val prefs = try {
-                        localPrefsStore?.prefsFlow?.first()
-                    } catch (_: Throwable) {
-                        null
-                    }
+                    val prefs = runCatching { localPrefsStore?.prefsFlow?.first() }.getOrNull()
                     StopAlertNotifier.postStopNotification(
                         context = this@EmberBlockerAccessibilityService,
                         isVideoDetected = cue.hasVideoPlayback,
@@ -91,93 +154,139 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
                     )
                 }
             }
-        }
 
-        val shouldBlockSession = cue.isIncognito || cue.isAdultSite
-
-        if (shouldBlockSession) {
-            val now = System.currentTimeMillis()
-            if (blockedStartedMs == 0L) {
-                blockedStartedMs = now
-                warningShownForCurrentVisit = false
-                ProtectionMonitor.onBlockedContextDetected()
-            }
-
-            // Trigger Delay Gate Overlay or Activity if not recently shown
-            if (now - lastGateLaunchMs > 25_000L && overlayBlocker?.isShowing != true) {
+            // Show full-screen Delay Gate Overlay (self-contained so it works even when Lastic is closed)
+            if (overlayBlocker?.isShowing != true && now - lastGateLaunchMs > 1_500L) {
                 lastGateLaunchMs = now
                 StopAlertNotifier.postOngoingGateNotification(this, isVideoDetected = cue.hasVideoPlayback)
                 serviceScope.launch {
-                    val configuredDelay = try {
-                        localPrefsStore?.prefsFlow?.first()?.delaySeconds ?: 30
-                    } catch (_: Throwable) {
-                        30
+                    val prefs = runCatching { localPrefsStore?.prefsFlow?.first() }.getOrNull()
+                    val persistedPass = prefs?.blockedWatchPassUntilMs ?: 0L
+                    if (persistedPass > System.currentTimeMillis()) {
+                        watchPassUntilMs = persistedPass
+                        ProtectionMonitor.setWatchPassUntil(persistedPass)
+                        showTopStreakReminderIfAllowed()
+                        return@launch
                     }
-                    val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this@EmberBlockerAccessibilityService)
-                    if (canOverlay && overlayBlocker != null) {
+                    val configuredDelay = (prefs?.delaySeconds ?: 30).coerceIn(10, 300)
+                    if (overlayBlocker != null) {
                         overlayBlocker?.show(
                             delaySeconds = configuredDelay,
                             onCloseIncognito = {
-                                performGlobalAction(GLOBAL_ACTION_BACK)
-                                performGlobalAction(GLOBAL_ACTION_HOME)
-                                ProtectionMonitor.onBlockedContextClosed()
-                                StopAlertNotifier.cancelOngoingGateNotification(this@EmberBlockerAccessibilityService)
-                                mainHandler.postDelayed({ launchGateRoute("check_in") }, 220L)
+                                handleCloseIncognitoFromOverlay()
                             },
                             onContinueAfterDelay = {
-                                ProtectionMonitor.onDeclinedAllDistractions()
-                                ProtectionMonitor.activateLagMode()
-                                showTopStreakReminderIfAllowed()
-                                launchGateRoute("lag_mode")
+                                handleWatchPassGranted(pkg)
                             }
                         )
                     } else {
                         launchGateRoute("delay_gate")
                     }
                 }
-            } else {
-                // Keep a compact angry tsundere streak reminder floating at the top while watching
-                if (overlayBlocker?.isShowing != true &&
-                    (cue.isAdultSite || cue.hasVideoPlayback) &&
-                    now >= topReminderSnoozeUntilMs
-                ) {
-                    showTopStreakReminderIfAllowed()
-                }
-                if (
-                    cue.hasVideoPlayback &&
-                    !warningShownForCurrentVisit &&
-                    now - blockedStartedMs >= 20_000L
-                ) {
-                    warningShownForCurrentVisit = true
-                    launchGateRoute("video_warning")
-                }
             }
             ProtectionMonitor.tickBlockedSecondsIfActive()
-        } else if (blockedStartedMs != 0L && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            blockedStartedMs = 0L
-            warningShownForCurrentVisit = false
-            topReminderSnoozeUntilMs = 0L
-            lastAlertWasVideo = false
-            lastAlertWasAdult = false
-            overlayBlocker?.dismiss()
+        } else {
+            // User is in a NORMAL (non-incognito, non-adult) tab of the browser
+            consecutiveCleanScans += 1
+            val isStateChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            val leftIncognito = blockedStartedMs != 0L && (isStateChange || consecutiveCleanScans >= 2)
+            if (leftIncognito) {
+                val hadPendingCheckIn = watchPassUntilMs > 0L || activeFlaggedBrowserPkg.isNotBlank()
+                resetLocalGateState(clearWatchPass = true)
+                overlayBlocker?.dismiss()
+                StopAlertNotifier.cancelOngoingGateNotification(this)
+                if (hadPendingCheckIn) {
+                    scheduleCheckInAfterBrowserClosed()
+                }
+            } else if (isStateChange && overlayBlocker?.isShowing != true) {
+                overlayBlocker?.dismissTopReminder()
+            }
+        }
+    }
+
+    private fun handleCloseIncognitoFromOverlay() {
+        val pkgToLeave = activeFlaggedBrowserPkg
+        resetLocalGateState(clearWatchPass = true)
+        StopAlertNotifier.cancelOngoingGateNotification(this)
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        mainHandler.postDelayed({
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        }, 120L)
+        if (pkgToLeave.isNotBlank()) {
+            triggerPostBrowserCheckInNow()
+        } else {
             ProtectionMonitor.onBlockedContextClosed()
-            StopAlertNotifier.cancelOngoingGateNotification(this)
-        } else if (!shouldWarnStop && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            lastAlertWasVideo = false
-            lastAlertWasAdult = false
-            overlayBlocker?.dismissTopReminder()
+            mainHandler.postDelayed({ launchGateRoute("check_in") }, 350L)
+        }
+    }
+
+    private fun handleWatchPassGranted(browserPkg: String) {
+        val passUntil = System.currentTimeMillis() + WATCH_PASS_DURATION_MS
+        watchPassUntilMs = passUntil
+        lastGateLaunchMs = 0L
+        topReminderSnoozeUntilMs = 0L
+        ProtectionMonitor.onDeclinedAllDistractions()
+        ProtectionMonitor.setWatchPassUntil(passUntil)
+        serviceScope.launch {
+            localPrefsStore?.grantWatchPassAfterDelay(browserPkg, WATCH_PASS_DURATION_MS)
+        }
+        // Stay right inside the browser and display only the compact top tsundere streak reminder
+        showTopStreakReminderIfAllowed()
+    }
+
+    private fun scheduleCheckInAfterBrowserClosed() {
+        cancelPendingBrowserCloseCheck()
+        val task = Runnable {
+            pendingBrowserCloseCheck = null
+            if (activeFlaggedBrowserPkg.isBlank() && blockedStartedMs == 0L) return@Runnable
+            triggerPostBrowserCheckInNow()
+        }
+        pendingBrowserCloseCheck = task
+        mainHandler.postDelayed(task, 700L)
+    }
+
+    private fun cancelPendingBrowserCloseCheck() {
+        pendingBrowserCloseCheck?.let { mainHandler.removeCallbacks(it) }
+        pendingBrowserCloseCheck = null
+    }
+
+    private fun triggerPostBrowserCheckInNow() {
+        val shouldOpenCheckIn = activeFlaggedBrowserPkg.isNotBlank() || watchPassUntilMs > 0L
+        resetLocalGateState(clearWatchPass = true)
+        overlayBlocker?.dismiss()
+        StopAlertNotifier.cancelOngoingGateNotification(this)
+        ProtectionMonitor.onBlockedContextClosed()
+        if (!shouldOpenCheckIn) return
+
+        serviceScope.launch {
+            val prefs = runCatching { localPrefsStore?.prefsFlow?.first() }.getOrNull()
+            localPrefsStore?.markPendingCheckInAfterClose()
+            StopAlertNotifier.postCheckInAfterCloseNotification(
+                context = this@EmberBlockerAccessibilityService,
+                streakDays = prefs?.cachedStreakDays ?: 0L
+            )
+            mainHandler.post {
+                launchGateRoute("check_in")
+            }
+        }
+    }
+
+    private fun resetLocalGateState(clearWatchPass: Boolean) {
+        blockedStartedMs = 0L
+        lastGateLaunchMs = 0L
+        topReminderSnoozeUntilMs = 0L
+        lastAlertWasAdult = false
+        consecutiveCleanScans = 0
+        activeFlaggedBrowserPkg = ""
+        if (clearWatchPass) {
+            watchPassUntilMs = 0L
         }
     }
 
     private fun showTopStreakReminderIfAllowed() {
-        val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
-        if (!canOverlay || overlayBlocker == null) return
+        if (overlayBlocker == null) return
         serviceScope.launch {
-            val prefs = try {
-                localPrefsStore?.prefsFlow?.first()
-            } catch (_: Throwable) {
-                null
-            }
+            val prefs = runCatching { localPrefsStore?.prefsFlow?.first() }.getOrNull()
             val style = prefs?.activeMascot ?: MascotStyle.HOLLOW_BUG
             val streakDays = prefs?.cachedStreakDays ?: 0L
             val persona = MascotPersonality.forStyle(style)
@@ -189,14 +298,10 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
                 streakDays = streakDays,
                 message = msg,
                 onCloseTab = {
-                    performGlobalAction(GLOBAL_ACTION_BACK)
-                    performGlobalAction(GLOBAL_ACTION_HOME)
-                    ProtectionMonitor.onBlockedContextClosed()
-                    StopAlertNotifier.cancelOngoingGateNotification(this@EmberBlockerAccessibilityService)
-                    mainHandler.postDelayed({ launchGateRoute("check_in") }, 220L)
+                    handleCloseIncognitoFromOverlay()
                 },
                 onDismissTemporarily = {
-                    topReminderSnoozeUntilMs = System.currentTimeMillis() + 20_000L
+                    topReminderSnoozeUntilMs = System.currentTimeMillis() + 30_000L
                 }
             )
         }
@@ -212,14 +317,14 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        blockedStartedMs = 0L
-        lastAlertWasVideo = false
-        lastAlertWasAdult = false
+        cancelPendingBrowserCloseCheck()
+        resetLocalGateState(clearWatchPass = false)
         overlayBlocker?.dismiss()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        cancelPendingBrowserCloseCheck()
         mainHandler.removeCallbacksAndMessages(null)
         overlayBlocker?.dismiss()
         serviceScope.cancel()
@@ -231,11 +336,45 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
         val hasVideoPlayback: Boolean
     )
 
+    private fun scanActiveBrowserWindows(targetPkg: String): ScanCue {
+        var isIncognito = false
+        var isAdult = false
+        var hasVideo = false
+
+        val roots = mutableListOf<AccessibilityNodeInfo>()
+        rootInActiveWindow?.let { r ->
+            if (r.packageName?.toString() == targetPkg) {
+                roots.add(r)
+            }
+        }
+
+        for (root in roots) {
+            val cue = scanTreeForActiveIncognitoOrAdult(root)
+            if (cue.isIncognito) isIncognito = true
+            if (cue.isAdultSite) isAdult = true
+            if (cue.hasVideoPlayback) hasVideo = true
+            if (isIncognito && isAdult) break
+        }
+        return ScanCue(isIncognito, isAdult, hasVideo)
+    }
+
+    private fun isIgnoredTransientPackage(pkg: String): Boolean {
+        val lower = pkg.lowercase()
+        return lower == "com.android.systemui" ||
+            lower.contains("inputmethod") ||
+            lower.contains("keyboard") ||
+            lower.contains("gboard") ||
+            lower.contains("honeyboard") ||
+            lower.contains("swiftkey") ||
+            lower.contains("permissioncontroller")
+    }
+
     private fun isBrowserPackage(pkg: String): Boolean {
         val lower = pkg.lowercase()
         return lower.contains("chrome") ||
             lower.contains("brave") ||
             lower.contains("firefox") ||
+            lower.contains("fenix") ||
             lower.contains("opera") ||
             lower.contains("edge") ||
             lower.contains("emmx") ||
@@ -244,63 +383,67 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
             lower.contains("browser") ||
             lower.contains("kiwi") ||
             lower.contains("vivaldi") ||
-            lower.contains("ucmobile") ||
-            lower.contains("youtube")
+            lower.contains("bromite") ||
+            lower.contains("yandex") ||
+            lower.contains("mark.via") ||
+            lower.contains("uc.browser") ||
+            lower.contains("ucmobile")
     }
 
-    private fun scanTreeForPrivateOrVideoCue(node: AccessibilityNodeInfo, depth: Int = 0): ScanCue {
-        if (depth > 12) return ScanCue(isIncognito = false, isAdultSite = false, hasVideoPlayback = false)
+    private fun scanTreeForActiveIncognitoOrAdult(
+        node: AccessibilityNodeInfo,
+        depth: Int = 0
+    ): ScanCue {
+        if (depth > 14 || !node.isVisibleToUser) {
+            return ScanCue(isIncognito = false, isAdultSite = false, hasVideoPlayback = false)
+        }
         var isIncognito = false
         var isAdultSite = false
         var hasVideo = false
 
-        val text = node.text?.toString()?.lowercase() ?: ""
-        val desc = node.contentDescription?.toString()?.lowercase() ?: ""
+        val text = node.text?.toString()?.lowercase()?.trim() ?: ""
+        val desc = node.contentDescription?.toString()?.lowercase()?.trim() ?: ""
         val viewId = node.viewIdResourceName?.lowercase() ?: ""
+        val combinedLabel = "$text $desc"
 
-        if (
-            text.contains("incognito") ||
-            text.contains("you've gone incognito") ||
-            text.contains("private browsing") ||
-            text.contains("private tab") ||
-            text.contains("secret mode") ||
-            text.contains("inprivate") ||
-            desc.contains("incognito") ||
-            desc.contains("private tab") ||
-            desc.contains("private browsing") ||
-            desc.contains("secret mode") ||
-            viewId.contains("incognito") ||
-            viewId.contains("private_browsing") ||
-            viewId.contains("close_all_incognito")
-        ) {
-            isIncognito = true
+        // Filter out normal-mode menu buttons & promo chips that merely mention "incognito"
+        val isMenuOrToggleButton =
+            INCOGNITO_FALSE_POSITIVE_PHRASES.any { combinedLabel.contains(it) } ||
+                INCOGNITO_FALSE_POSITIVE_IDS.any { viewId.contains(it) } ||
+                (node.isCheckable && !node.isChecked)
+
+        if (!isMenuOrToggleButton) {
+            if (
+                ACTIVE_INCOGNITO_PHRASES.any { combinedLabel.contains(it) } ||
+                ACTIVE_INCOGNITO_VIEW_IDS.any { viewId.endsWith(it) || viewId.contains(":id/$it") }
+            ) {
+                isIncognito = true
+            }
+        }
+
+        // Strict adult keyword check: ONLY inspect address/URL bars so normal pages never false-trigger
+        val isAddressBar = URL_BAR_VIEW_IDS.any { viewId.contains(it) }
+        if (isAddressBar && text.isNotBlank()) {
+            if (ADULT_DOMAIN_REGEX.containsMatchIn(text)) {
+                isAdultSite = true
+            }
         }
 
         if (
-            ADULT_SITE_KEYWORDS.any { kw -> text.contains(kw) || desc.contains(kw) }
-        ) {
-            isAdultSite = true
-        }
-
-        if (
-            viewId.contains("video") ||
             viewId.contains("media_controls") ||
             viewId.contains("player_control") ||
             viewId.contains("exo_play") ||
             viewId.contains("exo_pause") ||
             desc.contains("pause video") ||
-            desc.contains("play video") ||
-            desc.contains("fullscreen video") ||
-            desc.contains("exit fullscreen") ||
-            desc.contains("mute video") ||
-            text.contains("playing video")
+            desc.contains("exit fullscreen")
         ) {
             hasVideo = true
         }
 
-        for (i in 0 until node.childCount) {
+        val count = node.childCount
+        for (i in 0 until count) {
             val child = node.getChild(i) ?: continue
-            val childCue = scanTreeForPrivateOrVideoCue(child, depth + 1)
+            val childCue = scanTreeForActiveIncognitoOrAdult(child, depth + 1)
             if (childCue.isIncognito) isIncognito = true
             if (childCue.isAdultSite) isAdultSite = true
             if (childCue.hasVideoPlayback) hasVideo = true
@@ -310,21 +453,83 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun launchGateRoute(route: String) {
-        val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-            putExtra(EXTRA_GATE_ROUTE, route)
+        try {
+            val intent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                putExtra(EXTRA_GATE_ROUTE, route)
+            }
+            startActivity(intent)
+        } catch (_: Throwable) {
+            // Android 10-15 background activity launch restriction; notification already posted
         }
-        startActivity(intent)
     }
 
     companion object {
         const val EXTRA_GATE_ROUTE = "ember_gate_route"
-        private val ADULT_SITE_KEYWORDS = listOf(
-            "porn", "xxx", "nsfw", "hentai", "onlyfans", "chaturbate",
-            "xvideos", "pornhub", "xnxx", "redtube", "youporn", "rule34",
-            "nhentai", "adult video", "18+ video", "xhamster"
+        private const val WATCH_PASS_DURATION_MS = 15 * 60_000L
+
+        private val INCOGNITO_FALSE_POSITIVE_PHRASES = listOf(
+            "new incognito",
+            "open incognito",
+            "open in incognito",
+            "switch to incognito",
+            "new private tab",
+            "new private window",
+            "open in private",
+            "new secret",
+            "turn on secret",
+            "leave incognito",
+            "exit incognito"
+        )
+
+        private val INCOGNITO_FALSE_POSITIVE_IDS = listOf(
+            "incognito_toggle",
+            "incognito_switch",
+            "incognito_menu",
+            "new_incognito",
+            "promo",
+            "option",
+            "tab_switcher_incognito"
+        )
+
+        private val ACTIVE_INCOGNITO_PHRASES = listOf(
+            "you've gone incognito",
+            "you’ve gone incognito",
+            "you are incognito",
+            "private browsing is on",
+            "you're browsing inprivate",
+            "you’re browsing inprivate",
+            "secret mode is turned on",
+            "incognito tab",
+            "close incognito",
+            "close all incognito"
+        )
+
+        private val ACTIVE_INCOGNITO_VIEW_IDS = listOf(
+            "incognito_badge",
+            "incognito_icon",
+            "incognito_ntp",
+            "incognito_indicator",
+            "close_all_incognito",
+            "private_browsing_indicator",
+            "secret_mode_indicator",
+            "inprivate_indicator"
+        )
+
+        private val URL_BAR_VIEW_IDS = listOf(
+            "url_bar",
+            "location_bar",
+            "address_bar",
+            "omnibox",
+            "mozac_browser_toolbar_url_view",
+            "search_box_text"
+        )
+
+        private val ADULT_DOMAIN_REGEX = Regex(
+            """\b(pornhub|xvideos|xnxx|redtube|youporn|xhamster|chaturbate|onlyfans|rule34|nhentai|hentai|porn|xxx)\b""",
+            RegexOption.IGNORE_CASE
         )
     }
 }

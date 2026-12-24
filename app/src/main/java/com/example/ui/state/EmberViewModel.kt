@@ -89,6 +89,7 @@ class EmberViewModel(
     private var isClaimingDailyBonus = false
     private var isStartingArcadePlay = false
     private var lastCachedStreak = -1L
+    private var silentDefaultMigrationAttempted = false
 
     val profileState: StateFlow<UiState<UserProfile?>> = repository.observeProfile(currentUserId)
         .map<UserProfile?, UiState<UserProfile?>> { profile ->
@@ -182,6 +183,13 @@ class EmberViewModel(
     val chestRewardDialog: StateFlow<String?> = _chestRewardDialog.asStateFlow()
 
     init {
+        // Sync background music settings from DataStore into SoundEngine
+        viewModelScope.launch {
+            localPrefs.prefsFlow.collect { p ->
+                soundEngine.setBgmPreferences(p.bgmEnabled, p.bgmVolume)
+            }
+        }
+
         // Resume interrupted urge session once at startup if app closed mid-urge
         viewModelScope.launch {
             val prefs = localPrefs.prefsFlow.first()
@@ -231,6 +239,52 @@ class EmberViewModel(
         soundEngine.hapticsEnabled = profile.hapticsEnabled
         soundEngine.respectSilentMode = profile.respectSilentMode
         soundEngine.soundPack = SoundPack.fromKey(profile.soundPack)
+        soundEngine.onAudioSettingsChanged()
+
+        if (!silentDefaultMigrationAttempted) {
+            silentDefaultMigrationAttempted = true
+            viewModelScope.launch {
+                val prefs = localPrefs.prefsFlow.first()
+                if (!prefs.audioSilentDefaultFixed) {
+                    localPrefs.markAudioSilentDefaultFixed()
+                    if (profile.respectSilentMode) {
+                        soundEngine.respectSilentMode = false
+                        soundEngine.onAudioSettingsChanged()
+                        profileMutex.withLock {
+                            val fresh = currentProfileOrNull() ?: return@withLock
+                            if (fresh.respectSilentMode) {
+                                repository.saveUserProfile(
+                                    fresh.copy(respectSilentMode = false),
+                                    isCreate = false
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun setBgmEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            val vol = localPrefs.prefsFlow.first().bgmVolume
+            soundEngine.setBgmPreferences(enabled, vol)
+            localPrefs.setBgmEnabled(enabled)
+        }
+    }
+
+    fun setBgmVolume(vol: Float) {
+        val clamped = vol.coerceIn(0f, 1f)
+        viewModelScope.launch {
+            val enabled = localPrefs.prefsFlow.first().bgmEnabled
+            soundEngine.setBgmPreferences(enabled, clamped)
+            localPrefs.setBgmVolume(clamped)
+        }
+    }
+
+    fun refreshDailyState() {
+        val current = currentProfileOrNull() ?: return
+        checkDailyAndWeeklyReset(current)
     }
 
     fun showBanner(message: String) {
@@ -302,83 +356,79 @@ class EmberViewModel(
         }
     }
 
-    private fun checkDailyAndWeeklyReset(profile: UserProfile) {
-        val today = LocalDate.now().toString()
-        val weekId = HonestyEngine.currentIsoWeekId()
-        var updated = profile
-        var changed = false
+    private fun checkDailyAndWeeklyReset(@Suppress("UNUSED_PARAMETER") profile: UserProfile) {
+        val nowMs = System.currentTimeMillis()
+        val todayDate = LocalDate.now()
+        val today = todayDate.toString()
+        val weekId = HonestyEngine.currentIsoWeekId(todayDate)
+        viewModelScope.launch {
+            profileMutex.withLock {
+                val fresh = currentProfileOrNull() ?: return@withLock
+                val prefs = localPrefs.prefsFlow.first()
+                val existingAnchor = prefs.streakStartMsFor(currentUserId)
+                val createdAtMs = fresh.createdAt?.toDate()?.time
+                val earliestUrgeMs = urgesState.value.minOfOrNull { it.startedAtMs }
+                val maxPlausible = HonestyEngine.maxPlausibleDays(createdAtMs, earliestUrgeMs, nowMs)
+                val anchorMs = HonestyEngine.reconcileStreakStartMs(
+                    existingStartMs = existingAnchor,
+                    savedStreakDays = fresh.streakDays,
+                    createdAtMs = createdAtMs,
+                    earliestUrgeMs = earliestUrgeMs,
+                    nowMs = nowMs
+                )
+                if (anchorMs != existingAnchor) {
+                    localPrefs.setStreakStartMs(currentUserId, anchorMs)
+                }
 
-        if (profile.dailyQuestDate != today) {
-            updated = updated.copy(
-                dailyQuestDate = today,
-                dailyXpDate = today,
-                dailyXpEarned = 0L,
-                dailyQuestUrgesDone = 0L,
-                dailyQuestPushupsDone = 0L,
-                dailyQuestHonestDone = 0L,
-                dailyUrgeClaimed = false,
-                dailyPushupsClaimed = false,
-                dailyHonestClaimed = false
-            )
-            changed = true
-        }
-        if (profile.caloriesDate != today) {
-            updated = updated.copy(
-                caloriesDate = today,
-                caloriesBurnedToday = 0L,
-                caloriesEatenToday = 0L
-            )
-            changed = true
-        }
-        if (profile.weeklyCleanWeekId != weekId) {
-            updated = updated.copy(
-                weeklyCleanWeekId = weekId,
-                weeklyCleanDaysMask = 0L,
-                weeklyXp = 0L,
-                weeklyChestClaimed = false
-            )
-            changed = true
-        }
-        if (changed) {
-            viewModelScope.launch {
-                profileMutex.withLock {
-                    val fresh = currentProfileOrNull() ?: return@withLock
-                    var latest = fresh
-                    var stillChanged = false
-                    if (fresh.dailyQuestDate != today) {
-                        latest = latest.copy(
-                            dailyQuestDate = today,
-                            dailyXpDate = today,
-                            dailyXpEarned = 0L,
-                            dailyQuestUrgesDone = 0L,
-                            dailyQuestPushupsDone = 0L,
-                            dailyQuestHonestDone = 0L,
-                            dailyUrgeClaimed = false,
-                            dailyPushupsClaimed = false,
-                            dailyHonestClaimed = false
-                        )
-                        stillChanged = true
+                var latest = fresh
+                var stillChanged = false
+                val realDays = HonestyEngine.computeCleanDaysFromStart(anchorMs, nowMs)
+                if (realDays != fresh.streakDays) {
+                    val repairedBest = if (existingAnchor <= 0L && maxPlausible != null && fresh.bestStreakDays > maxPlausible) {
+                        maxOf(realDays, maxPlausible)
+                    } else {
+                        maxOf(fresh.bestStreakDays, realDays)
                     }
-                    if (fresh.caloriesDate != today) {
-                        latest = latest.copy(
-                            caloriesDate = today,
-                            caloriesBurnedToday = 0L,
-                            caloriesEatenToday = 0L
-                        )
-                        stillChanged = true
-                    }
-                    if (fresh.weeklyCleanWeekId != weekId) {
-                        latest = latest.copy(
-                            weeklyCleanWeekId = weekId,
-                            weeklyCleanDaysMask = 0L,
-                            weeklyXp = 0L,
-                            weeklyChestClaimed = false
-                        )
-                        stillChanged = true
-                    }
-                    if (stillChanged) {
-                        repository.saveUserProfile(latest, isCreate = false)
-                    }
+                    latest = latest.copy(
+                        streakDays = realDays,
+                        bestStreakDays = repairedBest,
+                        lastCleanDate = today
+                    )
+                    stillChanged = true
+                }
+                if (fresh.dailyQuestDate != today) {
+                    latest = latest.copy(
+                        dailyQuestDate = today,
+                        dailyXpDate = today,
+                        dailyXpEarned = 0L,
+                        dailyQuestUrgesDone = 0L,
+                        dailyQuestPushupsDone = 0L,
+                        dailyQuestHonestDone = 0L,
+                        dailyUrgeClaimed = false,
+                        dailyPushupsClaimed = false,
+                        dailyHonestClaimed = false
+                    )
+                    stillChanged = true
+                }
+                if (fresh.caloriesDate != today) {
+                    latest = latest.copy(
+                        caloriesDate = today,
+                        caloriesBurnedToday = 0L,
+                        caloriesEatenToday = 0L
+                    )
+                    stillChanged = true
+                }
+                if (fresh.weeklyCleanWeekId != weekId) {
+                    latest = latest.copy(
+                        weeklyCleanWeekId = weekId,
+                        weeklyCleanDaysMask = 0L,
+                        weeklyXp = 0L,
+                        weeklyChestClaimed = false
+                    )
+                    stillChanged = true
+                }
+                if (stillChanged) {
+                    repository.saveUserProfile(latest, isCreate = false)
                 }
             }
         }
@@ -510,9 +560,22 @@ class EmberViewModel(
                     val protection = ProtectionMonitor.state.value
                     val blockedSecs = ProtectionMonitor.currentBlockedSecondsAfterDecline()
                     val weekId = HonestyEngine.currentIsoWeekId()
-                    val today = LocalDate.now().toString()
+                    val todayDate = LocalDate.now()
+                    val today = todayDate.toString()
                     val currentHour = LocalTime.now().hour
                     val urgeState = _activeUrge.value
+
+                    val nowMs = System.currentTimeMillis()
+                    val prefs = localPrefs.prefsFlow.first()
+                    val existingAnchor = prefs.streakStartMsFor(currentUserId)
+                    val anchorMs = HonestyEngine.reconcileStreakStartMs(
+                        existingStartMs = existingAnchor,
+                        savedStreakDays = profile.streakDays,
+                        createdAtMs = profile.createdAt?.toDate()?.time,
+                        earliestUrgeMs = urgesState.value.minOfOrNull { it.startedAtMs },
+                        nowMs = nowMs
+                    )
+                    val realDays = HonestyEngine.computeCleanDaysFromStart(anchorMs, nowMs)
 
                     lastSeed += 1
                     val evaluated = HonestyEngine.evaluateCheckIn(
@@ -524,7 +587,9 @@ class EmberViewModel(
                         insultLevel = profile.resolvedInsultLevel(),
                         currentProfile = profile,
                         currentWeekId = weekId,
-                        seedIndex = lastSeed
+                        seedIndex = lastSeed,
+                        today = todayDate,
+                        streakDaysAfter = realDays
                     )
                     _lastOutcome.value = evaluated
 
@@ -538,19 +603,22 @@ class EmberViewModel(
                     val (newXp, newLevel, newDaily) = HonestyEngine.applyXpChange(
                         profile.xp, profile.level, profile.dailyXpEarned, xpDelta
                     )
-                    val todayBit = HonestyEngine.dayBitForToday()
+                    val todayBit = HonestyEngine.dayBitForToday(todayDate)
 
                     val nextProfile = when (evaluated) {
                         is CheckInOutcome.HonestWin -> {
-                            val nextStreak = profile.streakDays + 1L
+                            // Never bump day streak from beating urges — only persist exact 24h elapsed days
+                            if (anchorMs != existingAnchor) {
+                                localPrefs.setStreakStartMs(currentUserId, anchorMs)
+                            }
                             val isNightOwl = currentHour >= 23 || currentHour < 4
                             profile.copy(
                                 xp = newXp,
                                 level = newLevel,
                                 dailyXpEarned = newDaily,
                                 weeklyXp = profile.weeklyXp + (newDaily - profile.dailyXpEarned).coerceAtLeast(0L),
-                                streakDays = nextStreak,
-                                bestStreakDays = maxOf(profile.bestStreakDays, nextStreak),
+                                streakDays = realDays,
+                                bestStreakDays = maxOf(profile.bestStreakDays, realDays),
                                 lastCleanDate = today,
                                 urgesBeaten = profile.urgesBeaten + 1L,
                                 honestCheckInCount = profile.honestCheckInCount + 1L,
@@ -563,24 +631,28 @@ class EmberViewModel(
                         }
 
                         is CheckInOutcome.CaughtLying -> {
+                            localPrefs.setStreakStartMs(currentUserId, nowMs)
                             profile.copy(
                                 xp = newXp,
                                 level = newLevel,
                                 dailyXpEarned = newDaily,
                                 weeklyXp = (profile.weeklyXp - 25L).coerceAtLeast(0L),
                                 streakDays = 0L,
+                                lastCleanDate = today,
                                 slipsCount = profile.slipsCount + 1L,
                                 weeklyCleanDaysMask = 0L
                             )
                         }
 
                         is CheckInOutcome.HonestFail -> {
+                            localPrefs.setStreakStartMs(currentUserId, nowMs)
                             profile.copy(
                                 xp = newXp,
                                 level = newLevel,
                                 dailyXpEarned = newDaily,
                                 weeklyXp = profile.weeklyXp + (newDaily - profile.dailyXpEarned).coerceAtLeast(0L),
                                 streakDays = 0L,
+                                lastCleanDate = today,
                                 slipsCount = profile.slipsCount + 1L,
                                 honestCheckInCount = profile.honestCheckInCount + 1L,
                                 dailyQuestHonestDone = profile.dailyQuestHonestDone + 1L,
@@ -589,12 +661,16 @@ class EmberViewModel(
                         }
 
                         is CheckInOutcome.StoppedEarly -> {
+                            if (evaluated.streakReset) {
+                                localPrefs.setStreakStartMs(currentUserId, nowMs)
+                            }
                             profile.copy(
                                 xp = newXp,
                                 level = newLevel,
                                 dailyXpEarned = newDaily,
                                 weeklyXp = profile.weeklyXp + (newDaily - profile.dailyXpEarned).coerceAtLeast(0L),
-                                streakDays = if (evaluated.streakReset) 0L else profile.streakDays,
+                                streakDays = if (evaluated.streakReset) 0L else realDays,
+                                lastCleanDate = if (evaluated.streakReset) today else profile.lastCleanDate,
                                 stoppedEarlyCount = profile.stoppedEarlyCount + 1L,
                                 honestCheckInCount = profile.honestCheckInCount + 1L,
                                 dailyQuestHonestDone = profile.dailyQuestHonestDone + 1L
@@ -631,6 +707,7 @@ class EmberViewModel(
                 val idRes = repository.logUrgeSession(session)
                 _lastUrgeSessionId.value = idRes.getOrDefault("")
                 localPrefs.clearActiveUrge()
+                localPrefs.clearBlockerSessionEvidence()
                 _activeUrge.value = ActiveUrgeUiState()
                 ProtectionMonitor.resetSessionEvidence()
 

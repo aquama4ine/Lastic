@@ -82,8 +82,8 @@ object MascotPersonality {
             stillWatchingHeadline = "Please don't give up\non yourself!",
             stillWatchingBody = "When you feel weak, lean on your promise — not the screen. Close this tab and start fresh right now.",
             topStreakReminder = { days ->
-                if (days > 0) "Hmph! Don't ignore Rem! You're really going to throw away $days ${dayWord(days)} of hard work? Close it right now... you foolish hero!"
-                else "Hmph! Rem is seriously mad! Close that before you ruin your fresh start on Day 0!"
+                if (days > 0) "Please close this tab. Rem believes in you so much — don't trade $days ${dayWord(days)} of real effort for a fleeting urge."
+                else "Please pause right here. Rem is right beside you — let's protect your fresh start together."
             }
         )
 
@@ -109,8 +109,8 @@ object MascotPersonality {
             stillWatchingHeadline = "Don't ruin your\nown encore!",
             stillWatchingBody = "You came this far for real music, not empty noise. Step away from the screen right now!",
             topStreakReminder = { days ->
-                if (days > 0) "H-hey, eyes off that! I-it's not like I'm worried! I just hate seeing you lose $days ${dayWord(days)} of hard work over dumb pixels!"
-                else "H-hey, cut it out! I-it's not like I care or anything — just don't ruin your start before Day 1!"
+                if (days > 0) "Time out, superstar! Don't let static wreck your $days-${dayWord(days)} setlist — close this tab and keep the rhythm alive!"
+                else "Whoa, cue stop! Skip this track and protect your Day 0 comeback song!"
             }
         )
 
@@ -163,8 +163,8 @@ object MascotPersonality {
             stillWatchingHeadline = "You deserve better\nthan this...",
             stillWatchingBody = "Don't trade your peace of mind for a few empty minutes. Please close this tab and come back.",
             topStreakReminder = { days ->
-                if (days > 0) "Hmph... I'm really mad at you! You worked hard for $days ${dayWord(days)} — don't throw it all away! I-it's not like I'm watching you..."
-                else "Hmph... I'm mad! Please close that right now before you throw away your fresh start!"
+                if (days > 0) "Please wait a moment... you worked so hard for $days ${dayWord(days)}. Let's close this and keep going gently."
+                else "Please pause and take a slow breath with me. Your fresh start is worth protecting."
             }
         )
 
@@ -190,35 +190,89 @@ object MascotPersonality {
             stillWatchingHeadline = "You call that\nstrength?",
             stillWatchingBody = "Turn away now and reclaim your focus.",
             topStreakReminder = { days ->
-                if (days > 0) "Hmph, foolish! Close it before you shatter $days ${dayWord(days)} of hard work — n-not that I care!"
-                else "Hmph, foolish! Close it before you fail on Day 0 — n-not that I care!"
+                if (days > 0) "Sheath that distraction. You forged $days ${dayWord(days)} of discipline — do not dull your blade here."
+                else "Steady your guard. Face the urge directly and walk away before it takes root."
             }
         )
 
-        else -> MascotDialogueSet(
-            homeZero = "Day 0. Every clean minute counts. Keep your streak steady!",
-            homeDayOne = "Day 1 locked in. Keep going strong!",
-            homeStreak = { days -> "$days days straight. Keep going strong!" },
-            homeGoalReached = { days -> "$days days straight! Goal hit. Ready to go even further?" },
-            urgePrompt = "Pick one. Right now. Finish it for +20 XP.",
-            checkInPrompt = "So, how did it go? Be honest. I can tell.",
-            honestWinHeadline = "You did it!",
-            honestWinNote = "Clean win locked in. Keep building momentum!",
+        MascotStyle.HOLLOW_BUG -> MascotDialogueSet(
+            homeZero = "The lantern is lit at Day 0. Walk steadily through the quiet.",
+            homeDayOne = "One full day held in stillness. Keep your lantern burning.",
+            homeStreak = { days -> "$days days endured in calm resolve. The path grows clearer." },
+            homeGoalReached = { days -> "$days days achieved. A steady light through every shadow — extend your oath?" },
+            urgePrompt = "Focus the mind. Choose a quiet task below for +20 XP.",
+            checkInPrompt = "Stand in the quiet light. Speak plainly of what passed.",
+            honestWinHeadline = "Resolved.",
+            honestWinNote = "The urge faded; your steadiness remained.",
             honestFailMood = BlazeMood.CURIOUS,
-            honestFailSpeech = { xp -> "Thank you for telling the truth. +$xp XP for honesty." },
-            honestFailBody = "Honest failure logged. Your streak resets to 0, but telling the truth kept your record real and earned +5 XP.",
-            stoppedEarlySpeech = { xp -> "Stopping mid-way takes real willpower. +$xp XP for honesty." },
-            stoppedEarlyBody = "You pulled the plug early instead of spiraling. Honesty keeps your progress real.",
-            caughtLyingHeadline = "You lied to a\nphone?",
-            caughtLyingHard = "Lying to yourself is the weakest move there is. You couldn't beat the urge and you couldn't tell the truth. Do better.",
-            caughtLyingMild = "Bold strategy tapping 'I beat the urge' after camping in a blocked tab. The timer disagrees.",
-            videoWarningHeadline = "Are you really gonna\ndo this?",
-            videoWarningBody = "Remember how you felt right after last time? You're better than this. Prove it.",
-            stillWatchingHeadline = "You call that\nfreedom?",
-            stillWatchingBody = "Freedom isn't doing whatever your hand wants. It's being the one who decides.",
+            honestFailSpeech = { xp -> "Honesty keeps the lantern true. (+$xp XP)" },
+            honestFailBody = "Even silent vessels crack and mend. Your count returns to 0, but your truth endures.",
+            stoppedEarlySpeech = { xp -> "You turned back from the abyss. (+$xp XP)" },
+            stoppedEarlyBody = "Stopping before the fall preserves your quiet strength.",
+            caughtLyingHeadline = "The light saw\notherwise.",
+            caughtLyingHard = "Deception dims your own resolve. The timer recorded over 60 seconds in that window. Begin anew at Day 0.",
+            caughtLyingMild = "The watchkeeper counted more than 60 seconds. Speak truthfully next time.",
+            videoWarningHeadline = "Look away\nfrom the haze.",
+            videoWarningBody = "This fleeting pull offers nothing lasting. Step back into clear air.",
+            stillWatchingHeadline = "Silence the\nrestless mind.",
+            stillWatchingBody = "Close the window. Peace waits on the other side of this moment.",
             topStreakReminder = { days ->
-                if (days > 0) "H-hey! Close that right now! You're really going to throw away $days ${dayWord(days)} of hard work?! N-not like I care, idiot!"
-                else "H-hey! Close that right now! Don't throw away your fresh start before Day 1!"
+                if (days > 0) "Pause here. You have carried this light for $days ${dayWord(days)} — step away and preserve it."
+                else "Be still and close the tab. A clear beginning is worth keeping."
+            }
+        )
+
+        MascotStyle.CUSTOM_MASCOT -> MascotDialogueSet(
+            homeZero = "Day 0! Your custom buddy is locked in and ready to build momentum with you!",
+            homeDayOne = "Day 1 complete! That's how streaks are built — one real day at a time!",
+            homeStreak = { days -> "Day $days! Your custom companion is hyping you up right now!" },
+            homeGoalReached = { days -> "$days days reached! What a win — set a new goal and keep rolling!" },
+            urgePrompt = "Let's beat this urge fast! Pick any reset task for +20 XP.",
+            checkInPrompt = "Check-in time! Keep it real with your buddy.",
+            honestWinHeadline = "Huge W!",
+            honestWinNote = "Locked in and came out on top. Let's keep it going!",
+            honestFailMood = BlazeMood.CURIOUS,
+            honestFailSpeech = { xp -> "Respect for keeping it honest. (+$xp XP)" },
+            honestFailBody = "Reset to Day 0, shake it off, and come right back stronger next round.",
+            stoppedEarlySpeech = { xp -> "Clutch save stopping early! (+$xp XP)" },
+            stoppedEarlyBody = "Catching yourself mid-moment is real progress.",
+            caughtLyingHeadline = "Come on,\nbe real!",
+            caughtLyingHard = "The timer clocked over 60 seconds in that tab. No fake stats — own it and reset clean.",
+            caughtLyingMild = "Timer says over 60s in that window. Keep it honest next time!",
+            videoWarningHeadline = "Back out\nright now!",
+            videoWarningBody = "Close this tab and save yourself the post-scroll regret.",
+            stillWatchingHeadline = "Walk away\nfrom it!",
+            stillWatchingBody = "You've got better things waiting. Tap close and reset.",
+            topStreakReminder = { days ->
+                if (days > 0) "Heads up! Don't trade your $days-${dayWord(days)} streak for a quick scroll — close this tab!"
+                else "Catch yourself early! Close this tab and keep your fresh start clean."
+            }
+        )
+
+        MascotStyle.GALLERY_MASCOT -> MascotDialogueSet(
+            homeZero = "Day 0. One honest decision today sets the tone for the whole week.",
+            homeDayOne = "Day 1 complete. Keep showing up the same way tomorrow.",
+            homeStreak = { days -> "$days clean days logged. Stay consistent." },
+            homeGoalReached = { days -> "$days days hit. Ready to raise the bar?" },
+            urgePrompt = "Pick a practical reset action now and earn +20 XP.",
+            checkInPrompt = "Time to log it honestly. What actually happened?",
+            honestWinHeadline = "Clean Win",
+            honestWinNote = "Solid choice. Momentum stays with you.",
+            honestFailMood = BlazeMood.CURIOUS,
+            honestFailSpeech = { xp -> "Honest slip logged. (+$xp XP)" },
+            honestFailBody = "Streak resets to 0. Reset your environment and start the next 24 hours cleanly.",
+            stoppedEarlySpeech = { xp -> "Stopped early and logged honestly. (+$xp XP)" },
+            stoppedEarlyBody = "Good catch breaking the loop before it went further.",
+            caughtLyingHeadline = "Timer didn't\nmatch.",
+            caughtLyingHard = "The clock recorded over 60 seconds in a flagged window. Real tracking only works when you're honest.",
+            caughtLyingMild = "Over 60 seconds elapsed in that window. Reset accurately next time.",
+            videoWarningHeadline = "Step back\nfor a minute.",
+            videoWarningBody = "Close the tab now and keep your record clean.",
+            stillWatchingHeadline = "Close the\ntab now.",
+            stillWatchingBody = "Walk away and reset your focus.",
+            topStreakReminder = { days ->
+                if (days > 0) "Quick reminder: closing this tab protects your $days-${dayWord(days)} streak."
+                else "Quick reminder: close this tab to keep Day 0 moving toward Day 1."
             }
         )
     }

@@ -334,4 +334,98 @@ class HonestyEngineTest {
         assertEquals(15, computeRhythmCoins(hp = 40, score = 0))
         assertEquals(25, computeRhythmCoins(hp = 100, score = 12000))
     }
+
+    @Test
+    fun `day streak counts exact 24h elapsed days and auto-repairs inflated streaks`() {
+        val dayMs = HonestyEngine.DAY_MS
+        val startMs = 1_766_000_000_000L
+
+        // Beating urges within the first 23h59m stays strictly at Day 0
+        assertEquals(0L, HonestyEngine.computeCleanDaysFromStart(startMs, startMs))
+        assertEquals(0L, HonestyEngine.computeCleanDaysFromStart(startMs, startMs + 5 * 60_000L))
+        assertEquals(0L, HonestyEngine.computeCleanDaysFromStart(startMs, startMs + dayMs - 1_000L))
+
+        // Only crossing a full 24h boundary increments the day streak
+        assertEquals(1L, HonestyEngine.computeCleanDaysFromStart(startMs, startMs + dayMs))
+        assertEquals(3L, HonestyEngine.computeCleanDaysFromStart(startMs, startMs + 3 * dayMs + 60_000L))
+
+        // Remaining countdown formatting
+        assertEquals(dayMs - 5 * 60_000L, HonestyEngine.remainingMsUntilNextDay(startMs, startMs + 5 * 60_000L))
+        assertEquals("1h 0m", HonestyEngine.formatNextDayCountdown(60 * 60_000L))
+        assertEquals("45m", HonestyEngine.formatNextDayCountdown(45 * 60_000L))
+        assertEquals("< 1m", HonestyEngine.formatNextDayCountdown(0L))
+
+        // Inflated 8-day streak on a brand-new account auto-repairs to 0 days
+        val repairedAnchor = HonestyEngine.reconcileStreakStartMs(
+            existingStartMs = 0L,
+            savedStreakDays = 8L,
+            createdAtMs = startMs - 2 * 60 * 60_000L,
+            earliestUrgeMs = null,
+            nowMs = startMs
+        )
+        assertEquals(0L, HonestyEngine.computeCleanDaysFromStart(repairedAnchor, startMs))
+
+        // Existing valid anchor is preserved as-is
+        val keptAnchor = HonestyEngine.reconcileStreakStartMs(
+            existingStartMs = startMs - 2 * dayMs,
+            savedStreakDays = 0L,
+            createdAtMs = startMs - 10 * dayMs,
+            earliestUrgeMs = null,
+            nowMs = startMs
+        )
+        assertEquals(2L, HonestyEngine.computeCleanDaysFromStart(keptAnchor, startMs))
+
+        // HonestWin on Day 0 (even on 10th urge) never triggers a day milestone
+        val profile = UserProfile(userId = "u1", streakDays = 0L, urgesBeaten = 9L)
+        val sameDayWin = HonestyEngine.evaluateCheckIn(
+            claim = CheckInClaim.BEAT_URGE,
+            canObserveBehavior = false,
+            blockedPageOpened = false,
+            declinedAllDistractions = false,
+            blockedSecondsAfterDecline = 0L,
+            insultLevel = InsultLevel.OFF,
+            currentProfile = profile,
+            currentWeekId = "2026-W51",
+            streakDaysAfter = 0L
+        ) as CheckInOutcome.HonestWin
+        assertNull(sameDayWin.milestoneReached)
+
+        // Crossing into Day 3 triggers the 3-day milestone
+        val day3Profile = UserProfile(userId = "u1", streakDays = 2L)
+        val day3Win = HonestyEngine.evaluateCheckIn(
+            claim = CheckInClaim.BEAT_URGE,
+            canObserveBehavior = false,
+            blockedPageOpened = false,
+            declinedAllDistractions = false,
+            blockedSecondsAfterDecline = 0L,
+            insultLevel = InsultLevel.OFF,
+            currentProfile = day3Profile,
+            currentWeekId = "2026-W51",
+            streakDaysAfter = 3L
+        ) as CheckInOutcome.HonestWin
+        assertEquals(3, day3Win.milestoneReached)
+    }
+
+    @Test
+    fun `every mascot has a unique personality and only Beako and Teto are tsundere`() {
+        val allStyles = MascotStyle.entries
+        val homeZeros = allStyles.map { MascotPersonality.forStyle(it).homeZero }.toSet()
+        val reminders = allStyles.map { MascotPersonality.forStyle(it).topStreakReminder(5L) }.toSet()
+        assertEquals("Each mascot should have a distinct homeZero line", allStyles.size, homeZeros.size)
+        assertEquals("Each mascot should have a distinct reminder line", allStyles.size, reminders.size)
+
+        val tsundereStyles = setOf(MascotStyle.BEAKO_LIBRARY, MascotStyle.TETO_DRILL)
+        val tsundereMarkers = listOf("not like", "n-not", "hmph", "baka", "idiot")
+        allStyles.forEach { style ->
+            val reminder = MascotPersonality.forStyle(style).topStreakReminder(5L).lowercase()
+            if (style in tsundereStyles) {
+                assertTrue("${style.key} should keep tsundere tone", tsundereMarkers.any { it in reminder })
+            } else {
+                tsundereMarkers.forEach { marker ->
+                    assertFalse("${style.key} should NOT sound tsundere (found '$marker')", marker in reminder)
+                }
+            }
+        }
+    }
 }
+

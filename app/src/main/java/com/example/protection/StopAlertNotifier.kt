@@ -160,6 +160,41 @@ object StopAlertNotifier {
         }
     }
 
+    fun postCheckInAfterCloseNotification(context: Context, streakDays: Long = 0L) {
+        ensureChannels(context)
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EmberBlockerAccessibilityService.EXTRA_GATE_ROUTE, "check_in")
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            203,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val body = if (streakDays > 0L) {
+            "You closed the browser. Tap to log an honest check-in and protect your $streakDays-day streak."
+        } else {
+            "You closed the browser. Tap to log an honest check-in now."
+        }
+        val notification = NotificationCompat.Builder(context, CHANNEL_STOP_ALERTS)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Quick Honest Check-In")
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        try {
+            nm.notify(NOTIF_ID_STOP_WARNING, notification)
+        } catch (_: SecurityException) {
+            // POST_NOTIFICATIONS not granted yet
+        }
+    }
+
     fun cancelOngoingGateNotification(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(NOTIF_ID_GATE_ONGOING)

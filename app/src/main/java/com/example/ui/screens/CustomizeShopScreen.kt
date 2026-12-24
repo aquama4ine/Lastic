@@ -1340,6 +1340,11 @@ fun CustomizeShopScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(logo.title, style = MaterialTheme.typography.titleMedium, color = palette.heading)
                                     Text(logo.subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+                                    Text(
+                                        text = "Home screen name: ${logo.launcherLabel}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.secondary
+                                    )
                                     if (!unlocked) {
                                         Text(
                                             text = if (logo.isPaidOnly) {
@@ -1527,11 +1532,7 @@ fun CustomizeShopScreen(
                             galleryLogoPath = localPrefs.galleryLogoPath,
                             galleryLogoRevision = localPrefs.galleryLogoRevision
                         )
-                        val label = when (localPrefs.activeLogo) {
-                            AppLogoStyle.CALCULATOR_STEALTH -> "Calculator"
-                            AppLogoStyle.STEALTH_NOTES -> "Focus Notes"
-                            else -> "Lastic"
-                        }
+                        val label = localPrefs.activeLogo.launcherLabel
                         val launchIntent = Intent(context, MainActivity::class.java).apply {
                             action = Intent.ACTION_VIEW
                         }

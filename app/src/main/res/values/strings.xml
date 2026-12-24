@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Lastic</string>
+    <string name="app_name_paw">Mochi Paw</string>
+    <string name="app_name_calc">Calculator</string>
+    <string name="app_name_note">Idol Beat</string>
+    <string name="app_name_sakura">Sakura</string>
     <string name="app_name_neutral">Focus Notes</string>
-    <string name="accessibility_service_description">Detects private/incognito browsing windows and blocked categories to trigger Lastic delay gates, lag mode, and warnings. Never stores URLs or browsing history.</string>
+    <string name="app_name_lantern">Soul Lantern</string>
+    <string name="app_name_crimson">Crimson Silk</string>
+    <string name="app_name_custom">My Crest</string>
+    <string name="app_name_gallery">Photo Crest</string>
+    <string name="accessibility_service_description">Detects active incognito/private tabs in supported browsers to show Lastic delay timers. Never reads passwords, messages, or stores browsing history.</string>
 </resources>

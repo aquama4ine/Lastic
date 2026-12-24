@@ -2,7 +2,6 @@ package com.example.protection
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
-import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +19,7 @@ data class ProtectionState(
     val blockedSecondsAfterDecline: Long = 0L,
     val lagModeActive: Boolean = false,
     val lagTapProgress: Int = 0,
+    val watchPassUntilMs: Long = 0L,
     val pendingGateRoute: String? = null
 ) {
     /** True when either real Android AccessibilityService is active OR user explicitly started a local gate simulation. */
@@ -39,11 +39,10 @@ object ProtectionMonitor {
             it.resolveInfo?.serviceInfo?.packageName == context.packageName &&
                 it.resolveInfo?.serviceInfo?.name?.contains("EmberBlockerAccessibilityService") == true
         }
-        val overlayOk = Settings.canDrawOverlays(context)
         _state.update {
             it.copy(
                 accessibilityEnabled = serviceActive,
-                overlayGranted = overlayOk
+                overlayGranted = serviceActive
             )
         }
     }
@@ -127,6 +126,33 @@ object ProtectionMonitor {
         return s.blockedSecondsAfterDecline
     }
 
+    fun setWatchPassUntil(untilMs: Long) {
+        _state.update { it.copy(watchPassUntilMs = untilMs) }
+    }
+
+    fun syncFromPrefs(
+        blockedOpened: Boolean,
+        declinedAll: Boolean,
+        declineStartMs: Long,
+        watchPassUntilMs: Long
+    ) {
+        val now = System.currentTimeMillis()
+        _state.update { s ->
+            val persistedElapsed = if (declinedAll && declineStartMs > 0L) {
+                ((now - declineStartMs) / 1000L).coerceAtLeast(0L)
+            } else {
+                0L
+            }
+            s.copy(
+                blockedOpenedInSession = s.blockedOpenedInSession || blockedOpened,
+                declinedAllDistractions = s.declinedAllDistractions || declinedAll,
+                declineTimestampMs = if (s.declineTimestampMs > 0L) s.declineTimestampMs else declineStartMs,
+                blockedSecondsAfterDecline = maxOf(s.blockedSecondsAfterDecline, persistedElapsed),
+                watchPassUntilMs = maxOf(s.watchPassUntilMs, watchPassUntilMs)
+            )
+        }
+    }
+
     fun resetSessionEvidence() {
         _state.update {
             it.copy(
@@ -138,6 +164,7 @@ object ProtectionMonitor {
                 blockedSecondsAfterDecline = 0L,
                 lagModeActive = false,
                 lagTapProgress = 0,
+                watchPassUntilMs = 0L,
                 pendingGateRoute = null
             )
         }

@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.audio.BgmMode
 import com.example.audio.SoundEngine
 import com.example.data.local.LocalSecurityPrefs
 import com.example.data.model.BlazeMood
@@ -128,6 +129,16 @@ fun ArcadeGamesScreen(
     var celebrateWin by remember { mutableStateOf(false) }
     var lastEarnedCoins by remember { mutableIntStateOf(0) }
     var doubleClaimedForLast by remember { mutableStateOf(false) }
+
+    // Switch between no-BGM (Piano Tiles owns audio) and upbeat arcade BGM (*Maple Leaf Rag*)
+    LaunchedEffect(selectedGame) {
+        soundEngine.setBgmMode(if (selectedGame == 0) BgmMode.OFF else BgmMode.ARCADE)
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            soundEngine.setBgmMode(BgmMode.CHILL)
+        }
+    }
 
     val requestStartPlay: ((() -> Unit) -> Unit) = { grant ->
         if (!isRoundInProgress) {

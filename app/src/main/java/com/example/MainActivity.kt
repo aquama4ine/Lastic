@@ -57,6 +57,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.audio.BgmMode
 import com.example.audio.SoundEngine
 import com.example.auth.authStateFlow
 import com.example.auth.onGoogleSignInClicked
@@ -106,6 +107,7 @@ import com.example.ui.state.EmberViewModel
 import com.example.ui.state.OnboardingDraft
 import com.example.ui.theme.EmberProtocolTheme
 import com.example.ui.theme.LocalLasticPalette
+import com.example.util.AppIconManager
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -290,15 +292,24 @@ private fun AuthenticatedEmberShell(
     )
 
     DisposableEffect(viewModel) {
+        viewModel.soundEngine.setBgmMode(BgmMode.CHILL)
         onDispose { viewModel.soundEngine.release() }
     }
 
-    // Refresh Android Accessibility & Overlay status on resume
+    // Refresh Android Accessibility/Overlay status, exact 24h streak, and audio lifecycle
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                ProtectionMonitor.refreshPermissions(context)
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    ProtectionMonitor.refreshPermissions(context)
+                    viewModel.soundEngine.onAppForegroundChanged(true)
+                    viewModel.refreshDailyState()
+                }
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    viewModel.soundEngine.onAppForegroundChanged(false)
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -356,6 +367,32 @@ private fun AuthenticatedEmberShell(
     val customMascotSpec = CustomMascotSpec.decode(localPrefs.customMascotEncoded)
     val activeLogo = AppLogoStyle.fromKey(localPrefs.activeLogoKey)
     val customLogoSpec = CustomLogoSpec.decode(localPrefs.customLogoEncoded)
+
+    // Apply real Android home-screen launcher icon & app name whenever logo or stealth toggle changes
+    LaunchedEffect(activeLogo, loadedProfile?.neutralAppIcon) {
+        if (loadedProfile != null) {
+            AppIconManager.applyLogo(
+                context = context,
+                selectedLogo = activeLogo,
+                neutralStealthEnabled = loadedProfile.neutralAppIcon
+            )
+        }
+    }
+
+    // Keep ProtectionMonitor hydrated from persisted background blocker evidence
+    LaunchedEffect(
+        localPrefs.blockedSessionOpened,
+        localPrefs.blockedDeclinedAll,
+        localPrefs.blockedDeclineStartMs,
+        localPrefs.blockedWatchPassUntilMs
+    ) {
+        ProtectionMonitor.syncFromPrefs(
+            blockedOpened = localPrefs.blockedSessionOpened,
+            declinedAll = localPrefs.blockedDeclinedAll,
+            declineStartMs = localPrefs.blockedDeclineStartMs,
+            watchPassUntilMs = localPrefs.blockedWatchPassUntilMs
+        )
+    }
 
     EmberProtocolTheme(
         highContrast = highContrast,
@@ -452,11 +489,11 @@ private fun AuthenticatedEmberShell(
 
                 var showPermissionWizard by remember { mutableStateOf(false) }
 
-                // Prompt user once right after onboarding if Incognito Blocker / Overlay aren't granted yet
-                LaunchedEffect(profile.onboardingCompleted, localPrefs.permissionWizardDismissed, protection.accessibilityEnabled, protection.overlayGranted) {
+                // Prompt user once right after onboarding if Incognito Blocker isn't enabled yet
+                LaunchedEffect(profile.onboardingCompleted, localPrefs.permissionWizardDismissed, protection.accessibilityEnabled) {
                     if (profile.onboardingCompleted &&
                         !localPrefs.permissionWizardDismissed &&
-                        (!protection.accessibilityEnabled || !protection.overlayGranted)
+                        !protection.accessibilityEnabled
                     ) {
                         showPermissionWizard = true
                     }
@@ -469,10 +506,28 @@ private fun AuthenticatedEmberShell(
                 // Deep-link from AccessibilityService / Notification
                 LaunchedEffect(pendingExternalRoute) {
                     if (!pendingExternalRoute.isNullOrBlank()) {
+                        if (pendingExternalRoute == "check_in") {
+                            localPrefsStore.clearPendingCheckInFlag()
+                        }
                         navController.navigate(pendingExternalRoute) {
                             launchSingleTop = true
                         }
                         onExternalRouteConsumed()
+                    }
+                }
+
+                // If user closed a flagged browser and background activity launch was blocked by Android,
+                // open the Honesty Check-In automatically the moment Lastic comes back to the foreground.
+                LaunchedEffect(localPrefs.pendingCheckInAfterClose, profile.onboardingCompleted) {
+                    if (localPrefs.pendingCheckInAfterClose &&
+                        profile.onboardingCompleted &&
+                        currentRoute != "check_in" &&
+                        currentRoute != "verdict"
+                    ) {
+                        localPrefsStore.clearPendingCheckInFlag()
+                        navController.navigate("check_in") {
+                            launchSingleTop = true
+                        }
                     }
                 }
 
@@ -905,6 +960,10 @@ private fun AuthenticatedEmberShell(
                                         },
                                         protection = protection,
                                         soundEngine = viewModel.soundEngine,
+                                        bgmEnabled = localPrefs.bgmEnabled,
+                                        bgmVolume = localPrefs.bgmVolume,
+                                        onSetBgmEnabled = { viewModel.setBgmEnabled(it) },
+                                        onSetBgmVolume = { viewModel.setBgmVolume(it) },
                                         strictMathGuard = localPrefs.strictMathGuard,
                                         onToggleStrictMathGuard = { viewModel.setStrictMathGuard(it) },
                                         onOpenPermissionWizard = { showPermissionWizard = true },

@@ -77,8 +77,9 @@ fun DelayGateScreen(
     onGoBackSafe: () -> Unit,
     onContinueToLagMode: () -> Unit
 ) {
-    var remaining by remember(delaySeconds) { mutableIntStateOf(delaySeconds.coerceIn(10, 60)) }
-    val quoteIndex = ((delaySeconds - remaining) / 6) % HonestyEngine.gateQuotes.size
+    val safeTotal = delaySeconds.coerceIn(10, 300)
+    var remaining by remember(safeTotal) { mutableIntStateOf(safeTotal) }
+    val quoteIndex = ((safeTotal - remaining) / 6).coerceAtLeast(0) % HonestyEngine.gateQuotes.size
     val (quote, author) = HonestyEngine.gateQuotes[quoteIndex]
 
     val mathA = remember { kotlin.random.Random.nextInt(12, 29) }
@@ -109,7 +110,15 @@ fun DelayGateScreen(
     }
 
     val pal = LocalLasticPalette.current
-    val progress = 1f - (remaining.toFloat() / delaySeconds.coerceAtLeast(1).toFloat())
+    val progress = 1f - (remaining.toFloat() / safeTotal.coerceAtLeast(1).toFloat())
+    val countdownText = remember(remaining) {
+        if (remaining >= 60) {
+            String.format(java.util.Locale.US, "%d:%02d", remaining / 60, remaining % 60)
+        } else {
+            remaining.toString()
+        }
+    }
+    val countdownUnit = if (remaining >= 60) "MINUTES" else "SECONDS"
     val scroll = rememberScrollState()
 
     Column(
@@ -140,8 +149,8 @@ fun DelayGateScreen(
         Spacer(Modifier.height(18.dp))
         StreakGoalRing(
             progress = progress,
-            centerValue = remaining.toString(),
-            centerLabel = "SECONDS",
+            centerValue = countdownText,
+            centerLabel = countdownUnit,
             ringSize = 176.dp,
             strokeWidth = 14.dp,
             activeColor = pal.primary
@@ -195,9 +204,9 @@ fun DelayGateScreen(
         )
         Spacer(Modifier.height(10.dp))
         StickerButton(
-            text = if (remaining > 0) "Not opening for \uD83C\uDF3D (${remaining}s)"
+            text = if (remaining > 0) "Wait $countdownText to continue"
             else if (!mathSolved) "Solve math guard above"
-            else "Continue to lag mode",
+            else "Continue (15m pass)",
             onClick = {
                 soundEngine.playTap()
                 ProtectionMonitor.activateLagMode()

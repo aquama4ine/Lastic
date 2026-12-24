@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
@@ -19,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,6 +42,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.audio.SoundEngine
 import com.example.ui.components.ProgressPillBar
 import com.example.ui.components.StickerButton
@@ -56,10 +60,59 @@ private data class RhythmNote(
     val isCrit: Boolean
 )
 
-enum class RhythmDifficulty(val label: String, val scrollSec: Float, val stepSec: Float, val chartSec: Float) {
-    EASY("Easy", 1.95f, 0.62f, 18f),
-    NORMAL("Normal", 1.55f, 0.46f, 20f),
-    HARD("Hard", 1.25f, 0.36f, 22f)
+enum class RhythmDifficulty(val label: String, val scrollSec: Float, val minGapSec: Float) {
+    EASY("Easy", 2.05f, 0.72f),
+    NORMAL("Normal", 1.55f, 0.0f),
+    HARD("Hard", 1.25f, 0.0f)
+}
+
+enum class PianoTrack(
+    val title: String,
+    val composer: String,
+    val resId: Int,
+    val chartSec: Float,
+    val beatTimes: List<Float>
+) {
+    FUR_ELISE(
+        title = "Für Elise",
+        composer = "Beethoven",
+        resId = R.raw.music_fur_elise,
+        chartSec = 31.5f,
+        beatTimes = listOf(
+            2.14f, 2.70f, 3.16f, 3.80f, 4.42f, 5.00f, 5.62f, 6.18f, 6.82f, 7.42f,
+            8.02f, 8.64f, 9.28f, 9.84f, 10.32f, 10.98f, 11.90f, 12.44f, 12.90f, 13.74f,
+            14.58f, 15.18f, 15.84f, 16.46f, 17.12f, 17.76f, 18.36f, 18.98f, 19.66f, 20.28f,
+            21.00f, 21.64f, 22.40f, 22.86f, 23.52f, 24.14f, 24.76f, 25.34f, 25.78f, 26.44f,
+            27.14f, 27.64f, 28.26f, 28.88f, 29.36f, 29.98f
+        )
+    ),
+    TURKISH_MARCH(
+        title = "Turkish March",
+        composer = "Mozart",
+        resId = R.raw.music_turkish_march,
+        chartSec = 31.5f,
+        beatTimes = listOf(
+            0.80f, 1.24f, 1.74f, 2.12f, 2.74f, 3.24f, 3.74f, 4.24f, 4.72f, 5.24f,
+            5.72f, 6.24f, 6.72f, 7.22f, 8.08f, 8.74f, 9.24f, 9.74f, 10.22f, 10.74f,
+            11.24f, 11.74f, 12.24f, 12.72f, 13.24f, 13.72f, 14.24f, 14.72f, 15.22f, 15.98f,
+            16.46f, 16.96f, 17.36f, 17.98f, 18.46f, 18.96f, 19.36f, 19.96f, 20.48f, 20.98f,
+            21.46f, 21.96f, 22.48f, 22.98f, 23.46f, 24.08f, 24.74f, 25.24f, 25.70f, 26.24f,
+            26.74f, 27.24f
+        )
+    ),
+    ENTERTAINER(
+        title = "The Entertainer",
+        composer = "Scott Joplin",
+        resId = R.raw.music_entertainer,
+        chartSec = 31.5f,
+        beatTimes = listOf(
+            1.14f, 1.78f, 2.24f, 2.86f, 3.38f, 4.50f, 7.08f, 7.78f, 8.34f, 8.86f,
+            9.34f, 9.80f, 10.66f, 11.12f, 11.66f, 12.26f, 13.06f, 13.90f, 14.54f, 15.18f,
+            15.98f, 16.80f, 17.62f, 18.22f, 18.82f, 19.40f, 20.04f, 20.86f, 21.68f, 22.48f,
+            23.28f, 23.74f, 24.24f, 24.80f, 25.38f, 25.94f, 26.74f, 27.36f, 27.92f, 28.40f,
+            28.88f, 29.48f, 30.06f
+        )
+    )
 }
 
 internal fun computeRhythmCoins(hp: Int, score: Int): Int {
@@ -79,6 +132,7 @@ fun StageBeatRhythmGame(
     onRunningChanged: (Boolean) -> Unit = {}
 ) {
     val pal = LocalLasticPalette.current
+    var selectedTrack by remember { mutableStateOf(PianoTrack.FUR_ELISE) }
     var difficulty by remember { mutableStateOf(RhythmDifficulty.EASY) }
     var running by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
@@ -89,7 +143,7 @@ fun StageBeatRhythmGame(
     var combo by remember { mutableIntStateOf(0) }
     var maxCombo by remember { mutableIntStateOf(0) }
     var hp by remember { mutableIntStateOf(100) }
-    var judgementText by remember { mutableStateOf("TAP LANES ON THE LINE") }
+    var judgementText by remember { mutableStateOf("PICK A SONG & TAP TO PLAY") }
     var notes by remember { mutableStateOf<List<RhythmNote>>(emptyList()) }
     var hitIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var missedIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
@@ -97,6 +151,12 @@ fun StageBeatRhythmGame(
     var flashLane by remember { mutableIntStateOf(-1) }
     var flashUntilSec by remember { mutableFloatStateOf(0f) }
     var flashColor by remember { mutableStateOf(Color.White) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            soundEngine.stopPianoTrack()
+        }
+    }
 
     LaunchedEffect(running) {
         onRunningChanged(running)
@@ -106,36 +166,41 @@ fun StageBeatRhythmGame(
         }
     }
 
-    fun generateChart(diff: RhythmDifficulty): List<RhythmNote> {
+    fun generateChart(track: PianoTrack, diff: RhythmDifficulty): List<RhythmNote> {
         val list = mutableListOf<RhythmNote>()
-        var t = 1.45f
         var nextId = 1
         var prevLane = 1
-        while (t < diff.chartSec - 1.2f) {
+        var lastTime = -10f
+        track.beatTimes.forEachIndexed { idx, t ->
+            if (diff == RhythmDifficulty.EASY && t - lastTime < diff.minGapSec) return@forEachIndexed
+            lastTime = t
             val nextLane = (prevLane + Random.nextInt(1, 4)) % 4
-            val isCrit = nextId % 6 == 0
+            val isCrit = idx % 6 == 5
             list.add(RhythmNote(nextId, nextLane, t, isCrit))
             nextId++
-            if (diff == RhythmDifficulty.HARD && nextId % 7 == 0) {
+            if (diff == RhythmDifficulty.HARD && idx % 6 == 2) {
                 val chordLane = (nextLane + 2) % 4
                 list.add(RhythmNote(nextId, chordLane, t, isCrit = false))
                 nextId++
             }
             prevLane = nextLane
-            val jitter = if (diff == RhythmDifficulty.HARD && Random.nextInt(4) == 0) 0.88f else 1.0f
-            t += diff.stepSec * jitter
         }
         return list
     }
 
-    LaunchedEffect(running, difficulty) {
+    LaunchedEffect(running, difficulty, selectedTrack) {
         if (!running) return@LaunchedEffect
         var lastNs = 0L
         while (running) {
             withFrameNanos { ns ->
                 if (lastNs != 0L) {
                     val dt = ((ns - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                    val newElapsed = elapsedSec + dt
+                    val syncedPos = soundEngine.currentPianoPositionSec()
+                    val newElapsed = if (syncedPos != null && syncedPos >= elapsedSec - 0.15f) {
+                        maxOf(elapsedSec, syncedPos)
+                    } else {
+                        elapsedSec + dt
+                    }
                     elapsedSec = newElapsed
 
                     val newlyMissed = mutableListOf<Int>()
@@ -154,10 +219,11 @@ fun StageBeatRhythmGame(
                         flashColor = Color(0xFFFF5A5F)
                         flashUntilSec = newElapsed + 0.16f
                     }
-                    if (!roundFinishedHandled && (hp <= 0 || newElapsed >= difficulty.chartSec)) {
+                    if (!roundFinishedHandled && (hp <= 0 || newElapsed >= selectedTrack.chartSec)) {
                         roundFinishedHandled = true
                         running = false
                         finished = true
+                        soundEngine.stopPianoTrack()
                         val coins = computeRhythmCoins(hp, score)
                         lastCoinsEarned = coins
                         onRoundFinished(score, coins)
@@ -210,8 +276,8 @@ fun StageBeatRhythmGame(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Stage Beat Rhythm", style = MaterialTheme.typography.titleLarge, color = pal.heading)
-                Text("Best: $bestScore pts • Gold = 2x Critical", style = MaterialTheme.typography.bodyMedium, color = pal.muted)
+                Text("Stage Beat Piano Tiles", style = MaterialTheme.typography.titleLarge, color = pal.heading)
+                Text("${selectedTrack.title} • ${selectedTrack.composer} • Best: $bestScore pts", style = MaterialTheme.typography.bodyMedium, color = pal.muted)
             }
             TopPillBadge(
                 text = "HP $hp%",
@@ -221,6 +287,32 @@ fun StageBeatRhythmGame(
         }
 
         Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PianoTrack.entries.forEach { track ->
+                val active = selectedTrack == track
+                TopPillBadge(
+                    text = track.title,
+                    icon = Icons.Filled.MusicNote,
+                    backgroundColor = if (active) pal.accent else pal.softFill,
+                    textColor = if (active) pal.onAccent else pal.heading,
+                    borderColor = if (active) pal.heading else pal.border,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(enabled = !running) {
+                            soundEngine.playTap()
+                            selectedTrack = track
+                        }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             RhythmDifficulty.entries.forEach { diff ->
                 val active = difficulty == diff
@@ -242,7 +334,7 @@ fun StageBeatRhythmGame(
 
         Spacer(Modifier.height(6.dp))
         ProgressPillBar(
-            progress = if (running) (elapsedSec / difficulty.chartSec).coerceIn(0f, 1f) else if (finished) 1f else 0f,
+            progress = if (running) (elapsedSec / selectedTrack.chartSec).coerceIn(0f, 1f) else if (finished) 1f else 0f,
             height = 8.dp
         )
         Spacer(Modifier.height(8.dp))
@@ -385,12 +477,12 @@ fun StageBeatRhythmGame(
             Spacer(Modifier.height(8.dp))
         }
         StickerButton(
-            text = if (running) "Hit notes as they cross the blue line!" else if (finished) "Play Song Again (1 Play)" else "Start Rhythm Stage (1 Play)",
+            text = if (running) "Playing ${selectedTrack.title}!" else if (finished) "Play ${selectedTrack.title} Again (1 Play)" else "Play ${selectedTrack.title} (1 Play)",
             enabled = !running,
             style = StickerButtonStyle.EMBER_ORANGE,
             onClick = {
                 onRequestStartPlay {
-                    notes = generateChart(difficulty)
+                    notes = generateChart(selectedTrack, difficulty)
                     hitIds = emptySet()
                     missedIds = emptySet()
                     pressedLanes = emptySet()
@@ -404,6 +496,7 @@ fun StageBeatRhythmGame(
                     roundFinishedHandled = false
                     judgementText = "GET READY!"
                     finished = false
+                    soundEngine.playPianoTrack(selectedTrack.resId)
                     running = true
                 }
             },

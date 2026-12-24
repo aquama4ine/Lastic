@@ -19,10 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -60,7 +58,6 @@ import com.example.data.model.BlazeMood
 import com.example.data.model.BuddyLink
 import com.example.data.model.InsultLevel
 import com.example.data.model.MealLog
-import com.example.data.model.SoundPack
 import com.example.data.model.UserProfile
 import com.example.protection.ProtectionState
 import com.example.ui.components.BlazeSpeechRow
@@ -454,6 +451,10 @@ fun SettingsScreen(
     },
     protection: ProtectionState,
     soundEngine: SoundEngine? = null,
+    bgmEnabled: Boolean = true,
+    bgmVolume: Float = 0.30f,
+    onSetBgmEnabled: (Boolean) -> Unit = {},
+    onSetBgmVolume: (Float) -> Unit = {},
     strictMathGuard: Boolean = false,
     onToggleStrictMathGuard: (Boolean) -> Unit = {},
     onOpenPermissionWizard: () -> Unit = {},
@@ -867,46 +868,60 @@ fun SettingsScreen(
         StickerCard(modifier = Modifier.fillMaxWidth()) {
             Text("Incognito Blocker & Delay Gate (Free)", style = MaterialTheme.typography.titleMedium, color = pal.heading)
             Spacer(Modifier.height(4.dp))
-            var sliderDelay by remember(profile.delaySeconds) { mutableFloatStateOf(profile.delaySeconds.toFloat().coerceIn(10f, 60f)) }
+            var sliderDelay by remember(profile.delaySeconds) {
+                mutableFloatStateOf(profile.delaySeconds.toFloat().coerceIn(10f, 300f))
+            }
+            val displaySecs = sliderDelay.toInt()
+            val delayLabel = if (displaySecs >= 60) {
+                val mins = displaySecs / 60
+                val secs = displaySecs % 60
+                if (secs == 0) "${mins}m" else "${mins}m ${secs}s"
+            } else {
+                "${displaySecs}s"
+            }
             Text(
-                "Delay gate timer: ${sliderDelay.toInt()}s",
+                "Delay gate timer: $delayLabel (wait it out for a 15m pass)",
                 style = MaterialTheme.typography.bodyMedium,
                 color = pal.secondary
             )
             Slider(
                 value = sliderDelay,
-                onValueChange = { secs -> sliderDelay = secs.coerceIn(10f, 60f) },
+                onValueChange = { secs -> sliderDelay = secs.coerceIn(10f, 300f) },
                 onValueChangeFinished = {
-                    val finalSecs = sliderDelay.toLong().coerceIn(10L, 60L)
+                    val finalSecs = sliderDelay.toLong().coerceIn(10L, 300L)
                     if (finalSecs != profile.delaySeconds) {
                         onUpdateProfile { it.copy(delaySeconds = finalSecs) }
                     }
                 },
-                valueRange = 10f..60f,
+                valueRange = 10f..300f,
                 colors = SliderDefaults.colors(thumbColor = pal.accent, activeTrackColor = pal.accent)
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StickerButton(
-                    text = if (protection.accessibilityEnabled) "Blocker Active" else "Enable Blocker",
-                    onClick = { onOpenPermissionWizard() },
-                    style = if (protection.accessibilityEnabled) StickerButtonStyle.EMBER_ORANGE else StickerButtonStyle.PRIMARY_BLACK,
-                    height = 46.dp,
-                    modifier = Modifier.weight(1f)
-                )
-                StickerButton(
-                    text = if (protection.overlayGranted) "Overlay OK" else "Allow Overlay",
-                    onClick = {
-                        val intent = Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:${context.packageName}")
-                        )
-                        context.startActivity(intent)
-                    },
-                    style = StickerButtonStyle.SECONDARY_WHITE,
-                    height = 46.dp,
-                    modifier = Modifier.weight(1f)
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(30L to "30s", 60L to "1m", 180L to "3m", 300L to "5m").forEach { (secs, label) ->
+                    val selected = displaySecs in (secs - 2)..(secs + 2)
+                    StickerButton(
+                        text = label,
+                        onClick = {
+                            sliderDelay = secs.toFloat()
+                            onUpdateProfile { it.copy(delaySeconds = secs) }
+                        },
+                        style = if (selected) StickerButtonStyle.PRIMARY_BLACK else StickerButtonStyle.SECONDARY_WHITE,
+                        height = 48.dp,
+                        modifier = Modifier.weight(1f).testTag("delay_preset_$secs")
+                    )
+                }
             }
+            Spacer(Modifier.height(8.dp))
+            StickerButton(
+                text = if (protection.accessibilityEnabled) "Blocker Active (Manage)" else "Enable Incognito Blocker",
+                onClick = { onOpenPermissionWizard() },
+                style = if (protection.accessibilityEnabled) StickerButtonStyle.EMBER_ORANGE else StickerButtonStyle.PRIMARY_BLACK,
+                height = 48.dp,
+                modifier = Modifier.fillMaxWidth()
+            )
             Spacer(Modifier.height(8.dp))
             SettingsToggle(
                 label = "Strict Anti-Bypass Math Guard (Pro)",
@@ -974,110 +989,36 @@ fun SettingsScreen(
             SettingsToggle("Mute all sounds", profile.soundMuted) {
                 onUpdateProfile { p -> p.copy(soundMuted = it) }
             }
+            SettingsToggle("Background music", bgmEnabled) {
+                onSetBgmEnabled(it)
+            }
+            if (bgmEnabled) {
+                var musicVol by remember(bgmVolume) { mutableFloatStateOf(bgmVolume.coerceIn(0f, 1f)) }
+                Text("Music volume: ${(musicVol * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = pal.secondary)
+                Slider(
+                    value = musicVol,
+                    onValueChange = { v ->
+                        musicVol = v.coerceIn(0f, 1f)
+                        soundEngine?.setBgmPreferences(true, musicVol)
+                    },
+                    onValueChangeFinished = {
+                        onSetBgmVolume(musicVol)
+                    },
+                    colors = SliderDefaults.colors(thumbColor = pal.accent, activeTrackColor = pal.accent)
+                )
+            }
             SettingsToggle("Haptic feedback", profile.hapticsEnabled) {
                 onUpdateProfile { p -> p.copy(hapticsEnabled = it) }
             }
-            SettingsToggle("Respect phone silent mode", profile.respectSilentMode) {
+            SettingsToggle("Mute when phone is on silent/vibrate", profile.respectSilentMode) {
                 onUpdateProfile { p -> p.copy(respectSilentMode = it) }
             }
-            Spacer(Modifier.height(6.dp))
-            Text("Sound Pack & Live Preview", style = MaterialTheme.typography.labelMedium, color = pal.secondary)
-            Spacer(Modifier.height(6.dp))
-            SoundPack.entries.forEach { pack ->
-                val locked = pack.proOnly && !profile.proActive
-                val active = profile.soundPack == pack.key
-                StickerCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    selected = active,
-                    backgroundColor = if (locked) pal.softFill else pal.background,
-                    onClick = {
-                        if (locked) onOpenPro() else {
-                            onUpdateProfile { it.copy(soundPack = pack.key) }
-                            soundEngine?.previewSoundPack(pack)
-                        }
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (active) {
-                                    Icon(Icons.Filled.Check, contentDescription = "Active", tint = pal.accent, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                } else if (locked) {
-                                    Icon(Icons.Filled.Lock, contentDescription = "Pro", tint = pal.muted, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                }
-                                Text(pack.title, style = MaterialTheme.typography.titleMedium, color = pal.heading)
-                            }
-                            Text(pack.subtitle, style = MaterialTheme.typography.bodyMedium, color = pal.muted)
-                        }
-                        if (soundEngine != null) {
-                            IconButton(onClick = { soundEngine.previewSoundPack(pack) }) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.VolumeUp,
-                                    contentDescription = "Preview ${pack.title}",
-                                    tint = pal.accent
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            if (soundEngine != null) {
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    StickerButton(
-                        text = "Bonk!",
-                        onClick = { soundEngine.playMemeBonk() },
-                        style = StickerButtonStyle.SECONDARY_WHITE,
-                        height = 42.dp,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StickerButton(
-                        text = "Pop!",
-                        onClick = { soundEngine.playMemePop() },
-                        style = StickerButtonStyle.SECONDARY_WHITE,
-                        height = 42.dp,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StickerButton(
-                        text = "Sparkle",
-                        onClick = { soundEngine.playVfxSparkle() },
-                        style = StickerButtonStyle.SECONDARY_WHITE,
-                        height = 42.dp,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    StickerButton(
-                        text = "Test Gate Alert",
-                        onClick = { soundEngine.playGateBlocked() },
-                        style = StickerButtonStyle.SECONDARY_WHITE,
-                        height = 44.dp,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StickerButton(
-                        text = "Test Fanfare",
-                        onClick = { soundEngine.playLevelUp() },
-                        style = StickerButtonStyle.SECONDARY_WHITE,
-                        height = 44.dp,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+            Text(
+                "Sound uses media volume so it plays even on vibrate or silent.",
+                style = MaterialTheme.typography.bodySmall,
+                color = pal.muted,
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
 
         Spacer(Modifier.height(12.dp))
@@ -1107,7 +1048,7 @@ fun SettingsScreen(
             SettingsToggle("Neutral lock-screen notifications", profile.neutralNotifications) {
                 onUpdateProfile { p -> p.copy(neutralNotifications = it) }
             }
-            SettingsToggle("Neutral stealth header ('Focus Notes')", profile.neutralAppIcon) {
+            SettingsToggle("Stealth launcher icon & name ('Focus Notes')", profile.neutralAppIcon) {
                 onUpdateProfile { p -> p.copy(neutralAppIcon = it) }
             }
             Spacer(Modifier.height(8.dp))

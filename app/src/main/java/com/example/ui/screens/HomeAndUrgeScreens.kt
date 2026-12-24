@@ -152,7 +152,7 @@ fun ProtectionPermissionsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Prominent Disclosure: Lastic uses Android's AccessibilityService API strictly on-device to detect private/incognito browser windows or blocked-site page titles and show your delay timer and stop alerts. Browsing URLs, page contents, and history are NEVER stored, logged, or transmitted.",
+                    "Prominent Disclosure: Lastic uses Android's AccessibilityService API strictly on-device to detect active incognito/private tabs in supported browsers and show your delay timer directly over them. Passwords, messages, and browsing history are NEVER read, stored, or transmitted.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = pal.secondary
                 )
@@ -160,7 +160,7 @@ fun ProtectionPermissionsDialog(
                 PermissionActionRow(
                     icon = Icons.Filled.Security,
                     title = "1. Incognito Blocker Service",
-                    subtitle = if (protection.accessibilityEnabled) "Active — watching for incognito tabs" else "Detects private tabs & blocked videos",
+                    subtitle = if (protection.accessibilityEnabled) "Active — watching for incognito tabs & drawing gate" else "Detects private tabs & draws the Delay Gate (no overlay permission needed)",
                     granted = protection.accessibilityEnabled,
                     buttonLabel = if (protection.accessibilityEnabled) "ACTIVE" else "GRANT",
                     onClick = {
@@ -168,31 +168,21 @@ fun ProtectionPermissionsDialog(
                     }
                 )
 
-                PermissionActionRow(
-                    icon = Icons.Filled.Layers,
-                    title = "2. Screen Overlay Shield",
-                    subtitle = if (protection.overlayGranted) "Granted — locks screen right over browsers" else "Draws Delay Gate immediately over incognito",
-                    granted = protection.overlayGranted,
-                    buttonLabel = if (protection.overlayGranted) "ACTIVE" else "GRANT",
-                    onClick = {
-                        val intent = Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:${context.packageName}")
-                        )
-                        context.startActivity(intent)
-                    }
-                )
-
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     PermissionActionRow(
                         icon = Icons.Filled.NotificationsActive,
-                        title = "3. Instant STOP Alerts",
-                        subtitle = "Sends STOP alerts if a video, adult site, or incognito tab opens",
+                        title = "2. Instant STOP Alerts",
+                        subtitle = "Sends STOP alerts if an incognito tab or blocked site opens",
                         granted = notifRequested,
                         buttonLabel = if (notifRequested) "ASKED" else "ALLOW",
                         onClick = {
                             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
+                    )
+                    Text(
+                        "Tip: If Android shows 'Restricted setting' for Accessibility, open App info → ⋮ → Allow restricted settings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = pal.muted
                     )
                 }
             }
@@ -200,7 +190,7 @@ fun ProtectionPermissionsDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(
-                    if (protection.accessibilityEnabled && protection.overlayGranted) "ALL ARMED" else "DONE FOR NOW",
+                    if (protection.accessibilityEnabled) "ALL ARMED" else "DONE FOR NOW",
                     color = pal.accent
                 )
             }
@@ -302,10 +292,12 @@ fun HomeScreen(
 
     val lifecycleOwner = LocalLifecycleOwner.current
     var today by remember { mutableStateOf(LocalDate.now().toString()) }
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 today = LocalDate.now().toString()
+                nowMs = System.currentTimeMillis()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -346,7 +338,7 @@ fun HomeScreen(
         else -> "Lastic"
     }
 
-    val allShieldReady = protection.accessibilityEnabled && protection.overlayGranted
+    val allShieldReady = protection.accessibilityEnabled
 
     if (showHomeAdDialog) {
         RewardedAdDialog(
@@ -498,18 +490,14 @@ fun HomeScreen(
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = when {
-                                    allShieldReady -> "Incognito Blocker: Armed"
-                                    protection.accessibilityEnabled -> "Overlay Shield Needed"
-                                    else -> "Enable Incognito Blocker"
-                                },
+                                text = if (allShieldReady) "Incognito Blocker: Armed" else "Enable Incognito Blocker",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = pal.heading
                             )
                             Text(
                                 text = when {
-                                    allShieldReady -> "STOP alerts + private tab gate + 12 FPS lag armed"
-                                    else -> "Detects videos, adult sites & incognito tabs with instant STOP alerts"
+                                    allShieldReady -> "STOP alerts + private tab gate + top reminder armed"
+                                    else -> "One toggle — detects incognito tabs with instant STOP alerts"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = pal.secondary
@@ -584,6 +572,20 @@ fun HomeScreen(
                 centerLabel = "DAY STREAK",
                 ringSize = 196.dp,
                 strokeWidth = 18.dp
+            )
+
+            Spacer(Modifier.height(6.dp))
+            val streakAnchorMs = localPrefs.streakStartMsFor(profile.userId)
+            val nextDayRemainingMs = remember(streakAnchorMs, nowMs) {
+                HonestyEngine.remainingMsUntilNextDay(streakAnchorMs, nowMs)
+            }
+            val nextDayLabel = HonestyEngine.formatNextDayCountdown(nextDayRemainingMs)
+            val urgeWord = if (profile.urgesBeaten == 1L) "urge" else "urges"
+            Text(
+                text = "Next day in $nextDayLabel • ${profile.urgesBeaten} $urgeWord beaten",
+                style = MaterialTheme.typography.bodySmall,
+                color = pal.muted,
+                modifier = Modifier.testTag("home_streak_countdown")
             )
 
             AnimatedVisibility(visible = goalReached) {

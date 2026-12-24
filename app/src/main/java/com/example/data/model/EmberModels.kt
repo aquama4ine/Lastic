@@ -62,16 +62,16 @@ enum class SoundPack(
     val subtitle: String,
     val proOnly: Boolean
 ) {
-    EMBER_CLASSIC("ember_classic", "Fire Chime", "Warm crackle whoosh + bright chime (Free)", false),
-    KAWAII_CHIME("kawaii_chime", "Kawaii Pop Chimes", "Sparkly idol bells & bubbly pop chords (Free)", false),
-    MEME_BONK("meme_bonk", "Meme Bonk & Boom", "Classic bonk, bubbly pop & bass-boom wins (Free)", false),
-    LOFI_PIANO("lofi_piano", "Lo-Fi Piano Notes", "Soft warm electric piano chords (Free)", false),
-    ANIME_IDOL_SYNTH("anime_idol_synth", "Idol Synth Pop", "Bright J-pop synth lead & upbeat chords (Pro)", true),
-    TAIKO_FOCUS("taiko_focus", "Taiko Drums", "Deep war-drum hits + wooden clack (Pro)", true),
-    CRYSTAL_ZEN("crystal_zen", "Crystal Synth", "Harmonic crystal bell shimmer (Pro)", true),
-    ARCADE_8BIT("arcade_8bit", "8-Bit Spark", "Crisp retro chiptune arpeggios & coin SFX (Pro)", true),
-    THUNDER_FOCUS("thunder_focus", "Thunder Focus", "Low rumble + lightning snap chord (Pro)", true),
-    VICTORY_ORCHESTRA("victory_orchestra", "Brass Fanfare", "Triumphant multi-chord victory song (Pro)", true);
+    EMBER_CLASSIC("ember_classic", "Fire Chime", "Background UI sound effect", false),
+    KAWAII_CHIME("kawaii_chime", "Kawaii Pop Chimes", "Background UI sound effect", false),
+    MEME_BONK("meme_bonk", "Meme Bonk & Boom", "Background UI sound effect", false),
+    LOFI_PIANO("lofi_piano", "Lo-Fi Piano Notes", "Background UI sound effect", false),
+    ANIME_IDOL_SYNTH("anime_idol_synth", "Idol Synth Pop", "Background UI sound effect", false),
+    TAIKO_FOCUS("taiko_focus", "Taiko Drums", "Background UI sound effect", false),
+    CRYSTAL_ZEN("crystal_zen", "Crystal Synth", "Background UI sound effect", false),
+    ARCADE_8BIT("arcade_8bit", "8-Bit Spark", "Background UI sound effect", false),
+    THUNDER_FOCUS("thunder_focus", "Thunder Focus", "Background UI sound effect", false),
+    VICTORY_ORCHESTRA("victory_orchestra", "Brass Fanfare", "Background UI sound effect", false);
 
     companion object {
         fun fromKey(key: String): SoundPack = entries.firstOrNull { it.key == key } ?: EMBER_CLASSIC
@@ -133,7 +133,7 @@ data class UserProfile(
     val soundVolume: Double = 0.85,
     val soundMuted: Boolean = false,
     val hapticsEnabled: Boolean = true,
-    val respectSilentMode: Boolean = true,
+    val respectSilentMode: Boolean = false,
     val notifyRiskHours: Boolean = true,
     val notifyQuietHours: Boolean = true,
     val neutralNotifications: Boolean = true,
@@ -184,7 +184,7 @@ data class UserProfile(
             "proPlan" to proPlan,
             "soundPack" to soundPack.take(30),
             "insultLevel" to insultLevel,
-            "delaySeconds" to delaySeconds.coerceIn(10L, 60L),
+            "delaySeconds" to delaySeconds.coerceIn(10L, 300L),
             "stoppedEarlyResetsStreak" to stoppedEarlyResetsStreak,
             "leaderboardOptIn" to leaderboardOptIn,
             "caloriesEnabled" to caloriesEnabled,
