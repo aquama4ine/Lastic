@@ -233,18 +233,8 @@ fun ArcadeGamesScreen(
     }
 
     activeAdReward?.let { reward ->
-        val (title, subtitle) = when (reward) {
-            ArcadeAdReward.BonusCoins -> "+15 Lastic Coins" to "Save up Coins to unlock exclusive Anime Companions, Themes & Logos!"
-            ArcadeAdReward.ExtraPlays -> "+3 Extra Games Today" to "Watch 1 rewarded ad to refill your daily arcade energy (+3 plays)!"
-            is ArcadeAdReward.DoubleCoins -> "2x Round Coins (+${reward.extraCoins}c)" to "Double your coins from the round you just finished!"
-        }
-        RewardedAdDialog(
-            rewardTitle = title,
-            rewardSubtitle = subtitle,
-            progressCurrent = null,
-            progressTotal = null,
-            soundEngine = soundEngine,
-            onClaimReward = {
+        if (isProActive) {
+            LaunchedEffect(reward) {
                 when (reward) {
                     ArcadeAdReward.BonusCoins -> onWatchBonusCoinsAd()
                     ArcadeAdReward.ExtraPlays -> onGrantExtraGamesAd()
@@ -255,9 +245,34 @@ fun ArcadeGamesScreen(
                 }
                 activeAdReward = null
                 celebrateWin = true
-            },
-            onDismiss = { activeAdReward = null }
-        )
+            }
+        } else {
+            val (title, subtitle) = when (reward) {
+                ArcadeAdReward.BonusCoins -> "+15 Lastic Coins" to "Save up Coins to unlock exclusive Anime Companions, Themes & Logos!"
+                ArcadeAdReward.ExtraPlays -> "+3 Extra Games Today" to "Watch 1 rewarded ad to refill your daily arcade energy (+3 plays)!"
+                is ArcadeAdReward.DoubleCoins -> "2x Round Coins (+${reward.extraCoins}c)" to "Double your coins from the round you just finished!"
+            }
+            RewardedAdDialog(
+                rewardTitle = title,
+                rewardSubtitle = subtitle,
+                progressCurrent = null,
+                progressTotal = null,
+                soundEngine = soundEngine,
+                onClaimReward = {
+                    when (reward) {
+                        ArcadeAdReward.BonusCoins -> onWatchBonusCoinsAd()
+                        ArcadeAdReward.ExtraPlays -> onGrantExtraGamesAd()
+                        is ArcadeAdReward.DoubleCoins -> {
+                            onDoubleArcadeCoins(reward.extraCoins)
+                            doubleClaimedForLast = true
+                        }
+                    }
+                    activeAdReward = null
+                    celebrateWin = true
+                },
+                onDismiss = { activeAdReward = null }
+            )
+        }
     }
 
     LaunchedEffect(celebrateWin) {
@@ -352,22 +367,24 @@ fun ArcadeGamesScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (!isProActive) {
+                    StickerButton(
+                        text = "Bonus Ad (+15c)",
+                        leadingIcon = Icons.Filled.PlayCircle,
+                        style = StickerButtonStyle.EMBER_ORANGE,
+                        height = 48.dp,
+                        onClick = { activeAdReward = ArcadeAdReward.BonusCoins },
+                        modifier = Modifier.weight(1.05f),
+                        testTag = "arcade_watch_ad_coins"
+                    )
+                }
                 StickerButton(
-                    text = "Bonus Ad (+15c)",
-                    leadingIcon = Icons.Filled.PlayCircle,
-                    style = StickerButtonStyle.EMBER_ORANGE,
-                    height = 48.dp,
-                    onClick = { activeAdReward = ArcadeAdReward.BonusCoins },
-                    modifier = Modifier.weight(1.05f),
-                    testTag = "arcade_watch_ad_coins"
-                )
-                StickerButton(
-                    text = "Spend in Shop",
+                    text = if (isProActive) "Spend Coins in Shop (Ad-Free Pro)" else "Spend in Shop",
                     leadingIcon = Icons.Filled.Storefront,
                     style = StickerButtonStyle.SECONDARY_WHITE,
                     height = 48.dp,
                     onClick = onOpenShop,
-                    modifier = Modifier.weight(0.95f),
+                    modifier = Modifier.weight(if (isProActive) 1f else 0.95f),
                     testTag = "arcade_open_shop"
                 )
             }
@@ -418,11 +435,23 @@ fun ArcadeGamesScreen(
 
             if (lastEarnedCoins > 0 && !doubleClaimedForLast) {
                 StickerButton(
-                    text = "Watch Ad for 2x Coins (+${lastEarnedCoins}c Bonus!)",
-                    leadingIcon = Icons.Filled.PlayCircle,
+                    text = if (isProActive) {
+                        "Claim Pro 2x Bonus (+${lastEarnedCoins}c • No Ads!)"
+                    } else {
+                        "Watch Ad for 2x Coins (+${lastEarnedCoins}c Bonus!)"
+                    },
+                    leadingIcon = if (isProActive) Icons.Filled.Star else Icons.Filled.PlayCircle,
                     style = StickerButtonStyle.EMBER_ORANGE,
                     height = 48.dp,
-                    onClick = { activeAdReward = ArcadeAdReward.DoubleCoins(lastEarnedCoins) },
+                    onClick = {
+                        if (isProActive) {
+                            onDoubleArcadeCoins(lastEarnedCoins)
+                            doubleClaimedForLast = true
+                            celebrateWin = true
+                        } else {
+                            activeAdReward = ArcadeAdReward.DoubleCoins(lastEarnedCoins)
+                        }
+                    },
                     testTag = "arcade_double_coins_ad"
                 )
                 Spacer(Modifier.height(10.dp))

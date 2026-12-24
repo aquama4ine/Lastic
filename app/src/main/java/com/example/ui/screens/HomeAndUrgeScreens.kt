@@ -313,9 +313,7 @@ fun HomeScreen(
     }
     val dailyBonusAvailable = localPrefs.lastDailyBonusDate != today
     val nextDailyDay = (localPrefs.dailyBonusStreak % 7) + 1
-    val nextDailyCoins = when (nextDailyDay) {
-        1 -> 50; 2 -> 75; 3 -> 100; 4 -> 150; 5 -> 200; 6 -> 300; else -> 500
-    }
+    val nextDailyCoins = LocalSecurityPrefs.dailyFreeCoinsForDay(nextDailyDay)
 
     val goalDays = profile.goalDays.coerceAtLeast(1L)
     val streakProgress = (profile.streakDays.toFloat() / goalDays.toFloat()).coerceIn(0f, 1f)
@@ -348,7 +346,7 @@ fun HomeScreen(
 
     val allShieldReady = protection.accessibilityEnabled
 
-    if (showHomeAdDialog) {
+    if (showHomeAdDialog && !profile.proActive) {
         RewardedAdDialog(
             rewardTitle = "+15 Lastic Coins",
             rewardSubtitle = "Unlock Classic & Anime Companions, Themes & Logos in the Shop!",
@@ -698,9 +696,11 @@ fun HomeScreen(
                         )
                         Text(
                             text = if (dailyBonusAvailable) {
-                                "Tap to grab +$nextDailyCoins Lastic Coins for companions & themes"
+                                "Tap to grab +$nextDailyCoins free coins (50–100 every day!)"
+                            } else if (profile.proActive) {
+                                "Day ${localPrefs.dailyBonusStreak}/7 claimed • Ad-free Pro active! Come back tomorrow for 50–100 coins."
                             } else {
-                                "Day ${localPrefs.dailyBonusStreak}/7 unlocked • Play Arcade or watch ads for more Coins!"
+                                "Day ${localPrefs.dailyBonusStreak}/7 claimed • Come back tomorrow for 50–100 free coins!"
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = pal.secondary
@@ -712,12 +712,13 @@ fun HomeScreen(
                             shape = RoundedCornerShape(12.dp),
                             color = pal.accent,
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable { onClaimDailyBonus() }
                                 .testTag("home_claim_daily_bonus")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -725,6 +726,14 @@ fun HomeScreen(
                                 Text("+$nextDailyCoins", style = MaterialTheme.typography.labelLarge, color = pal.onAccent)
                             }
                         }
+                    } else if (profile.proActive) {
+                        Spacer(Modifier.width(8.dp))
+                        TopPillBadge(
+                            text = "NO ADS",
+                            icon = Icons.Filled.Star,
+                            backgroundColor = pal.accentSoft,
+                            borderColor = pal.accent
+                        )
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -736,20 +745,22 @@ fun HomeScreen(
                         text = "Play Arcade (+Coins)",
                         leadingIcon = Icons.Filled.SportsEsports,
                         style = StickerButtonStyle.PRIMARY_BLACK,
-                        height = 44.dp,
+                        height = 48.dp,
                         onClick = onOpenArcade,
                         modifier = Modifier.weight(1f),
                         testTag = "home_open_arcade"
                     )
-                    StickerButton(
-                        text = "Ad +15c",
-                        leadingIcon = Icons.Filled.PlayCircle,
-                        style = StickerButtonStyle.SECONDARY_WHITE,
-                        height = 44.dp,
-                        onClick = { showHomeAdDialog = true },
-                        modifier = Modifier.weight(0.65f),
-                        testTag = "home_watch_ad_coins"
-                    )
+                    if (!profile.proActive) {
+                        StickerButton(
+                            text = "Ad +15c",
+                            leadingIcon = Icons.Filled.PlayCircle,
+                            style = StickerButtonStyle.SECONDARY_WHITE,
+                            height = 48.dp,
+                            onClick = { showHomeAdDialog = true },
+                            modifier = Modifier.weight(0.65f),
+                            testTag = "home_watch_ad_coins"
+                        )
+                    }
                 }
             }
 

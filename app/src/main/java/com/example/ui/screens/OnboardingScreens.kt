@@ -952,7 +952,8 @@ fun FreeVsProScreen(
                 "Delay gate (6m–10m) & 12 FPS Lag mode",
                 "20s video warning popups",
                 "Streak ring, Urge Mode, workouts & Honesty Engine",
-                "Quests, ranks, badges & accountability buddy"
+                "Quests, ranks, badges & accountability buddy",
+                "50–100 free Lastic Coins every single day"
             ).forEach { feat ->
                 Row(
                     modifier = Modifier.padding(vertical = 3.dp),
@@ -975,8 +976,9 @@ fun FreeVsProScreen(
             TopPillBadge(text = "LASTIC PRO (WORTH EVERY CENT)", backgroundColor = pal.accentSoft, borderColor = pal.accent)
             Spacer(Modifier.height(8.dp))
             listOf(
+                "No ads anywhere — instant bonuses & unlock progress",
                 "Strict Anti-Bypass Math Guard after Delay Gate countdown",
-                "2 Exclusive Urge Games: Memory Lastic Match & Speed Math Sprint",
+                "Unlimited daily Arcade plays + all 12 Piano Tiles songs",
                 "Bigger clean shows, recipes & calming loops allowlist",
                 "Unlimited 30+ day history, hourly trigger map & stealth mode"
             ).forEach { feat ->

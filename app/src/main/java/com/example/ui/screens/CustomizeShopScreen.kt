@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AddToHomeScreen
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MonetizationOn
@@ -68,11 +67,7 @@ import com.example.data.model.AppLogoStyle
 import com.example.data.model.AppThemeStyle
 import com.example.data.model.BlazeMood
 import com.example.data.model.CoinPack
-import com.example.data.model.CustomAccessory
-import com.example.data.model.CustomBaseShape
 import com.example.data.model.CustomColorOption
-import com.example.data.model.CustomCreatorCatalog
-import com.example.data.model.CustomEyeStyle
 import com.example.data.model.CustomLogoCatalog
 import com.example.data.model.CustomLogoEmblem
 import com.example.data.model.CustomLogoSpec
@@ -81,6 +76,7 @@ import com.example.data.model.CustomThemeBase
 import com.example.data.model.CustomThemeCatalog
 import com.example.data.model.CustomThemeSpec
 import com.example.data.model.MascotStyle
+import com.example.ui.components.CustomMascotStudioCard
 import com.example.ui.components.LasticLogoBadge
 import com.example.ui.components.LasticMascot
 import com.example.ui.components.ProgressPillBar
@@ -177,8 +173,8 @@ fun CustomizeShopScreen(
     val galleryMascotUnlocked = MascotStyle.GALLERY_MASCOT.key in localPrefs.unlockedMascots
     val galleryLogoUnlocked = AppLogoStyle.CUSTOM_GALLERY_LOGO.key in localPrefs.unlockedLogos
 
-    // Rewarded Ad Player Dialog
-    activeAdTarget?.let { adTarget ->
+    // Rewarded Ad Player Dialog (never shown to Pro users)
+    if (!isProActive) activeAdTarget?.let { adTarget ->
         val (title, subtitle, cur, total) = when (adTarget) {
             is ActiveRewardedAdTarget.Mascot -> {
                 val watched = localPrefs.adProgressFor("mascot", adTarget.style.key)
@@ -470,7 +466,11 @@ fun CustomizeShopScreen(
                                     borderColor = palette.accent
                                 ) {
                                     Text(
-                                        text = "Watch Ads Progress: $adProgress / $adsNeeded",
+                                        text = if (isProActive) {
+                                            "Pro Progress (No Ads): $adProgress / $adsNeeded"
+                                        } else {
+                                            "Watch Ads Progress: $adProgress / $adsNeeded"
+                                        },
                                         style = MaterialTheme.typography.titleMedium,
                                         color = palette.heading
                                     )
@@ -481,15 +481,39 @@ fun CustomizeShopScreen(
                                     )
                                     Spacer(Modifier.height(8.dp))
                                     StickerButton(
-                                        text = "Watch Ad (+1/$adsNeeded + 5 Coins)",
-                                        leadingIcon = Icons.Filled.PlayCircle,
+                                        text = if (isProActive) {
+                                            "Claim Pro Progress (+1/$adsNeeded + 5 Coins)"
+                                        } else {
+                                            "Watch Ad (+1/$adsNeeded + 5 Coins)"
+                                        },
+                                        leadingIcon = if (isProActive) Icons.Filled.Star else Icons.Filled.PlayCircle,
                                         style = StickerButtonStyle.PRIMARY_BLACK,
-                                        height = 44.dp,
+                                        height = 48.dp,
                                         onClick = {
-                                            activeAdTarget = when (pending) {
-                                                is PendingShopPurchase.Mascot -> ActiveRewardedAdTarget.Mascot(pending.style)
-                                                is PendingShopPurchase.Theme -> ActiveRewardedAdTarget.Theme(pending.style)
-                                                is PendingShopPurchase.Logo -> ActiveRewardedAdTarget.Logo(pending.style)
+                                            if (isProActive) {
+                                                when (pending) {
+                                                    is PendingShopPurchase.Mascot -> onWatchAdForMascot(pending.style) {
+                                                        if (pending.style == MascotStyle.GALLERY_MASCOT && localPrefs.galleryMascotPath.isBlank()) {
+                                                            mascotPhotoPicker.launch(
+                                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                            )
+                                                        }
+                                                    }
+                                                    is PendingShopPurchase.Theme -> onWatchAdForTheme(pending.style)
+                                                    is PendingShopPurchase.Logo -> onWatchAdForLogo(pending.style) {
+                                                        if (pending.style == AppLogoStyle.CUSTOM_GALLERY_LOGO && localPrefs.galleryLogoPath.isBlank()) {
+                                                            logoPhotoPicker.launch(
+                                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                activeAdTarget = when (pending) {
+                                                    is PendingShopPurchase.Mascot -> ActiveRewardedAdTarget.Mascot(pending.style)
+                                                    is PendingShopPurchase.Theme -> ActiveRewardedAdTarget.Theme(pending.style)
+                                                    is PendingShopPurchase.Logo -> ActiveRewardedAdTarget.Logo(pending.style)
+                                                }
                                             }
                                             pendingPurchase = null
                                         },
@@ -767,6 +791,8 @@ fun CustomizeShopScreen(
                                         Text(
                                             text = if (style.isPaidOnly) {
                                                 "Paid Exclusive • ${style.priceLabel}"
+                                            } else if (isProActive) {
+                                                "${style.coinPrice} Coins • Pro $adCount/${style.adsRequired} (No Ads)"
                                             } else {
                                                 "${style.coinPrice} Coins • $adCount/${style.adsRequired} Ads"
                                             },
@@ -896,204 +922,26 @@ fun CustomizeShopScreen(
                 }
 
                 Spacer(Modifier.height(14.dp))
-                Text("CUSTOM MASCOT CREATOR (FREE BASE + COIN PARTS)", style = MaterialTheme.typography.labelLarge, color = palette.heading)
+                Text("CUSTOM MASCOT STUDIO (FREE BASE + DOODLE PAD)", style = MaterialTheme.typography.labelLarge, color = palette.heading)
                 Spacer(Modifier.height(8.dp))
 
-                StickerCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    backgroundColor = palette.noteBg,
-                    borderColor = palette.accent
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Custom Companion Studio", style = MaterialTheme.typography.titleLarge, color = palette.heading)
-                            }
-                            Text(
-                                "Starter studio is free! Unlock extra hairstyles & vibrant colors with Coins.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.secondary
-                            )
-                        }
-                        TopPillBadge(
-                            text = "FREE",
-                            backgroundColor = palette.accent,
-                            textColor = palette.onAccent,
-                            borderColor = palette.accent
+                CustomMascotStudioCard(
+                    draftSpec = draftSpec,
+                    savedSpec = localPrefs.customMascotSpec,
+                    previewMood = previewMood,
+                    localPrefs = localPrefs,
+                    onMoodChange = { previewMood = it },
+                    onDraftChange = { draftSpec = it },
+                    onRequestUnlockPart = { partKey, label, coinCost, onUnlocked ->
+                        pendingPurchase = PendingShopPurchase.CustomPart(
+                            partKey = partKey,
+                            label = label,
+                            coinCost = coinCost,
+                            onUnlocked = onUnlocked
                         )
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LasticMascot(
-                            style = MascotStyle.CUSTOM_MASCOT,
-                            mood = previewMood,
-                            customSpec = draftSpec,
-                            size = 90.dp
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        OutlinedTextField(
-                            value = draftSpec.name,
-                            onValueChange = { draftSpec = draftSpec.copy(name = it.take(24)) },
-                            label = { Text("Companion name") },
-                            singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = palette.heading,
-                                unfocusedBorderColor = palette.border,
-                                focusedTextColor = palette.heading,
-                                unfocusedTextColor = palette.heading
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                    Text("BASE SHAPE (FREE)", style = MaterialTheme.typography.labelSmall, color = palette.secondary)
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        CustomBaseShape.entries.forEach { shape ->
-                            val selected = draftSpec.baseShape == shape
-                            TopPillBadge(
-                                text = shape.label,
-                                backgroundColor = if (selected) palette.primary else palette.background,
-                                textColor = if (selected) palette.onPrimary else palette.heading,
-                                borderColor = palette.border,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable { draftSpec = draftSpec.copy(baseShape = shape) }
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                    Text("HEAD ACCESSORY (TAP LOCKED TO UNLOCK WITH COINS)", style = MaterialTheme.typography.labelSmall, color = palette.secondary)
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        CustomAccessory.entries.forEach { acc ->
-                            val partKey = "acc:${acc.key}"
-                            val unlocked = localPrefs.isCustomPartUnlocked(partKey, acc.isFree)
-                            val selected = draftSpec.accessory == acc
-                            TopPillBadge(
-                                text = if (unlocked) acc.label else "${acc.label} (${acc.coinPrice}c)",
-                                icon = if (!unlocked) Icons.Filled.Lock else null,
-                                backgroundColor = when {
-                                    selected -> palette.primary
-                                    !unlocked -> palette.accentSoft
-                                    else -> palette.background
-                                },
-                                textColor = if (selected) palette.onPrimary else palette.heading,
-                                borderColor = if (!unlocked) palette.accent else palette.border,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable {
-                                        if (unlocked) {
-                                            draftSpec = draftSpec.copy(accessory = acc)
-                                        } else {
-                                            pendingPurchase = PendingShopPurchase.CustomPart(
-                                                partKey = partKey,
-                                                label = acc.label,
-                                                coinCost = acc.coinPrice,
-                                                onUnlocked = { draftSpec = draftSpec.copy(accessory = acc) }
-                                            )
-                                        }
-                                    }
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                    Text("EYE EXPRESSION (FREE)", style = MaterialTheme.typography.labelSmall, color = palette.secondary)
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        CustomEyeStyle.entries.forEach { eye ->
-                            val selected = draftSpec.eyeStyle == eye
-                            TopPillBadge(
-                                text = eye.label,
-                                backgroundColor = if (selected) palette.primary else palette.background,
-                                textColor = if (selected) palette.onPrimary else palette.heading,
-                                borderColor = palette.border,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable { draftSpec = draftSpec.copy(eyeStyle = eye) }
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                    CustomColorSwatchRow(
-                        label = "HEAD / HAIR COLOR (LOCKED COLORS COST COINS)",
-                        options = CustomCreatorCatalog.shellColors,
-                        selectedHex = draftSpec.shellColorHex,
-                        isUnlocked = { opt -> localPrefs.isCustomPartUnlocked(opt.key, opt.isFree) },
-                        onSelect = { opt -> draftSpec = draftSpec.copy(shellColorHex = opt.hex) },
-                        onRequestUnlock = { opt ->
-                            pendingPurchase = PendingShopPurchase.CustomPart(
-                                partKey = opt.key,
-                                label = "${opt.label} Color",
-                                coinCost = opt.coinPrice,
-                                onUnlocked = { draftSpec = draftSpec.copy(shellColorHex = opt.hex) }
-                            )
-                        }
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    CustomColorSwatchRow(
-                        label = "CLOAK / OUTFIT COLOR",
-                        options = CustomCreatorCatalog.cloakColors,
-                        selectedHex = draftSpec.cloakColorHex,
-                        isUnlocked = { opt -> localPrefs.isCustomPartUnlocked(opt.key, opt.isFree) },
-                        onSelect = { opt -> draftSpec = draftSpec.copy(cloakColorHex = opt.hex) },
-                        onRequestUnlock = { opt ->
-                            pendingPurchase = PendingShopPurchase.CustomPart(
-                                partKey = opt.key,
-                                label = "${opt.label} Outfit",
-                                coinCost = opt.coinPrice,
-                                onUnlocked = { draftSpec = draftSpec.copy(cloakColorHex = opt.hex) }
-                            )
-                        }
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    CustomColorSwatchRow(
-                        label = "ACCENT / TAILS COLOR",
-                        options = CustomCreatorCatalog.accentColors,
-                        selectedHex = draftSpec.accentColorHex,
-                        isUnlocked = { opt -> localPrefs.isCustomPartUnlocked(opt.key, opt.isFree) },
-                        onSelect = { opt -> draftSpec = draftSpec.copy(accentColorHex = opt.hex) },
-                        onRequestUnlock = { opt ->
-                            pendingPurchase = PendingShopPurchase.CustomPart(
-                                partKey = opt.key,
-                                label = "${opt.label} Accent",
-                                coinCost = opt.coinPrice,
-                                onUnlocked = { draftSpec = draftSpec.copy(accentColorHex = opt.hex) }
-                            )
-                        }
-                    )
-
-                    Spacer(Modifier.height(14.dp))
-                    StickerButton(
-                        text = "Save & Equip Custom (FREE)",
-                        onClick = { onSaveCustomMascot(draftSpec, false) },
-                        style = StickerButtonStyle.EMBER_ORANGE,
-                        testTag = "shop_custom_save_button"
-                    )
-                }
+                    },
+                    onSave = { spec -> onSaveCustomMascot(spec, false) }
+                )
             }
 
             1 -> {
@@ -1146,6 +994,8 @@ fun CustomizeShopScreen(
                                         Text(
                                             text = if (theme.isPaidOnly) {
                                                 "Paid Exclusive • ${theme.priceLabel}"
+                                            } else if (isProActive) {
+                                                "${theme.coinPrice} Coins • Pro $adCount/${theme.adsRequired} (No Ads)"
                                             } else {
                                                 "${theme.coinPrice} Coins • $adCount/${theme.adsRequired} Ads"
                                             },
@@ -1349,6 +1199,8 @@ fun CustomizeShopScreen(
                                         Text(
                                             text = if (logo.isPaidOnly) {
                                                 "Paid Exclusive • ${logo.priceLabel}"
+                                            } else if (isProActive) {
+                                                "${logo.coinPrice} Coins • Pro $adCount/${logo.adsRequired} (No Ads)"
                                             } else {
                                                 "${logo.coinPrice} Coins • $adCount/${logo.adsRequired} Ads"
                                             },
@@ -1566,7 +1418,11 @@ fun CustomizeShopScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Lastic Coin Vault", style = MaterialTheme.typography.titleLarge, color = Color(0xFF141722))
                             Text(
-                                "Grind 10–25 Coins per Arcade game, watch rewarded ads, or grab a Coin Pack!",
+                                text = if (isProActive) {
+                                    "Ad-free Pro active! Claim 50–100 free coins daily & earn 10–25 coins per Arcade game."
+                                } else {
+                                    "Claim 50–100 free coins daily, earn 10–25 per Arcade game, watch ads, or grab a Coin Pack!"
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color(0xFF474E66)
                             )
@@ -1581,20 +1437,22 @@ fun CustomizeShopScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!isProActive) {
+                            StickerButton(
+                                text = "Watch Ad (+15c)",
+                                leadingIcon = Icons.Filled.PlayCircle,
+                                style = StickerButtonStyle.EMBER_ORANGE,
+                                height = 48.dp,
+                                onClick = { activeAdTarget = ActiveRewardedAdTarget.BonusCoins },
+                                modifier = Modifier.weight(1f),
+                                testTag = "shop_coins_watch_ad"
+                            )
+                        }
                         StickerButton(
-                            text = "Watch Ad (+15c)",
-                            leadingIcon = Icons.Filled.PlayCircle,
-                            style = StickerButtonStyle.EMBER_ORANGE,
-                            height = 44.dp,
-                            onClick = { activeAdTarget = ActiveRewardedAdTarget.BonusCoins },
-                            modifier = Modifier.weight(1f),
-                            testTag = "shop_coins_watch_ad"
-                        )
-                        StickerButton(
-                            text = "Play Arcade",
+                            text = if (isProActive) "Play Arcade (Ad-Free Pro)" else "Play Arcade",
                             leadingIcon = Icons.Filled.SportsEsports,
                             style = StickerButtonStyle.PRIMARY_BLACK,
-                            height = 44.dp,
+                            height = 48.dp,
                             onClick = onOpenArcade,
                             modifier = Modifier.weight(1f)
                         )

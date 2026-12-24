@@ -129,6 +129,19 @@ data class LocalSecurityPrefs(
     companion object {
         const val FREE_DAILY_GAMES = 5
         const val AD_EXTRA_GAMES = 3
+        const val DAILY_FREE_COINS_MIN = 50
+        const val DAILY_FREE_COINS_MAX = 100
+
+        /** Daily free coin reward strictly between 50 and 100 every single day. */
+        fun dailyFreeCoinsForDay(streakDay: Int): Int = when (((streakDay - 1).coerceAtLeast(0) % 7) + 1) {
+            1 -> 50
+            2 -> 60
+            3 -> 70
+            4 -> 80
+            5 -> 85
+            6 -> 90
+            else -> 100
+        }
     }
 }
 
@@ -542,15 +555,7 @@ class LocalPrefsStore(private val context: Context) {
                 return@edit
             }
             newStreak = (streak % 7) + 1
-            awarded = when (newStreak) {
-                1 -> 50
-                2 -> 75
-                3 -> 100
-                4 -> 150
-                5 -> 200
-                6 -> 300
-                else -> 500
-            }
+            awarded = LocalSecurityPrefs.dailyFreeCoinsForDay(newStreak)
             val currentCoins = p[Keys.LASTIC_COINS] ?: 100
             p[Keys.LASTIC_COINS] = currentCoins + awarded
             p[Keys.LAST_DAILY_BONUS_DATE] = today

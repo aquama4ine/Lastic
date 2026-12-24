@@ -10,14 +10,20 @@ import com.example.data.model.AppLogoStyle
 import com.example.data.model.AppThemeStyle
 import com.example.data.model.CoinPack
 import com.example.data.model.CustomAccessory
+import com.example.data.model.CustomAuraStyle
 import com.example.data.model.CustomBaseShape
+import com.example.data.model.CustomBlushStyle
 import com.example.data.model.CustomCreatorCatalog
 import com.example.data.model.CustomEyeStyle
+import com.example.data.model.CustomFaceGear
 import com.example.data.model.CustomLogoEmblem
 import com.example.data.model.CustomLogoSpec
 import com.example.data.model.CustomMascotSpec
+import com.example.data.model.CustomMouthStyle
+import com.example.data.model.CustomOutfitStyle
 import com.example.data.model.CustomThemeBase
 import com.example.data.model.CustomThemeSpec
+import com.example.data.model.MascotDoodleStroke
 import com.example.data.model.InsultLevel
 import com.example.data.model.MascotStyle
 import com.example.data.model.SoundPack
@@ -481,6 +487,80 @@ class HonestyEngineTest {
             assertTrue("${track.name} Hard ($hardCount) should exceed Easy ($easyCount)", hardCount > easyCount)
             assertTrue("${track.name} Insane ($insaneCount) should exceed Hard ($hardCount)", insaneCount > hardCount)
         }
+    }
+
+    @Test
+    fun `daily free coins stay strictly between 50 and 100 every day`() {
+        for (day in 1..14) {
+            val coins = LocalSecurityPrefs.dailyFreeCoinsForDay(day)
+            assertTrue("Day $day daily coins ($coins) must be in 50..100", coins in 50..100)
+        }
+        assertEquals(50, LocalSecurityPrefs.DAILY_FREE_COINS_MIN)
+        assertEquals(100, LocalSecurityPrefs.DAILY_FREE_COINS_MAX)
+        assertEquals(50, LocalSecurityPrefs.dailyFreeCoinsForDay(1))
+        assertEquals(100, LocalSecurityPrefs.dailyFreeCoinsForDay(7))
+    }
+
+    @Test
+    fun `custom mascot editor supports legacy specs, expanded parts, and vector doodles`() {
+        // Legacy 7-part format remains backward-compatible
+        val legacy = CustomMascotSpec.decode("Mochi|bunny|fff7f7fa|ff2e354c|ff67d6e6|star|ears")
+        assertEquals("Mochi", legacy.name)
+        assertEquals(CustomBaseShape.FLOPPY_BUNNY, legacy.baseShape)
+        assertEquals(CustomEyeStyle.STAR_EYES, legacy.eyeStyle)
+        assertEquals(CustomAccessory.CAT_EARS, legacy.accessory)
+        assertEquals(CustomMouthStyle.AUTO_MOOD, legacy.mouthStyle)
+        assertEquals(CustomOutfitStyle.COZY_CLOAK, legacy.outfitStyle)
+        assertFalse(legacy.doodleOnly)
+        assertTrue(legacy.doodleStrokes.isEmpty())
+
+        // Expanded v2 format roundtrips all new customization fields and doodle strokes
+        val strokes = listOf(
+            MascotDoodleStroke(
+                colorHex = 0xFFFF7A2FL,
+                widthNorm = 0.045f,
+                points = listOf(0.15f to 0.20f, 0.50f to 0.55f, 0.85f to 0.22f)
+            ),
+            MascotDoodleStroke(
+                colorHex = 0xFF141722L,
+                widthNorm = 0.024f,
+                points = listOf(0.42f to 0.48f)
+            )
+        )
+        val rich = CustomMascotSpec(
+            name = "Star Froggy",
+            baseShape = CustomBaseShape.FROGGY_PAL,
+            shellColorHex = 0xFFB7E4C7L,
+            cloakColorHex = 0xFF4A90D9L,
+            accentColorHex = 0xFFFF88AEL,
+            eyeStyle = CustomEyeStyle.HEART_EYES,
+            accessory = CustomAccessory.WIZARD_HAT,
+            mouthStyle = CustomMouthStyle.CAT_W,
+            blushStyle = CustomBlushStyle.FRECKLES,
+            outfitStyle = CustomOutfitStyle.SCARF_WRAP,
+            auraStyle = CustomAuraStyle.SPARKLES,
+            faceGear = CustomFaceGear.ROUND_GLASSES,
+            eyeColorHex = 0xFFE84F82L,
+            outlineColorHex = 0xFF3E2D26L,
+            doodleOnly = true,
+            doodleStrokes = strokes
+        )
+        val decoded = CustomMascotSpec.decode(rich.encode())
+        assertEquals(rich.name, decoded.name)
+        assertEquals(rich.baseShape, decoded.baseShape)
+        assertEquals(rich.eyeStyle, decoded.eyeStyle)
+        assertEquals(rich.accessory, decoded.accessory)
+        assertEquals(rich.mouthStyle, decoded.mouthStyle)
+        assertEquals(rich.blushStyle, decoded.blushStyle)
+        assertEquals(rich.outfitStyle, decoded.outfitStyle)
+        assertEquals(rich.auraStyle, decoded.auraStyle)
+        assertEquals(rich.faceGear, decoded.faceGear)
+        assertEquals(rich.eyeColorHex, decoded.eyeColorHex)
+        assertEquals(rich.outlineColorHex, decoded.outlineColorHex)
+        assertTrue(decoded.doodleOnly)
+        assertEquals(2, decoded.doodleStrokes.size)
+        assertEquals(3, decoded.doodleStrokes[0].points.size)
+        assertEquals(0xFFFF7A2FL, decoded.doodleStrokes[0].colorHex)
     }
 }
 

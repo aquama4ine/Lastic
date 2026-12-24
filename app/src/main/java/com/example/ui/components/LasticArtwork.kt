@@ -59,9 +59,6 @@ import com.example.R
 import com.example.data.local.GalleryImageStorage
 import com.example.data.model.AppLogoStyle
 import com.example.data.model.BlazeMood
-import com.example.data.model.CustomAccessory
-import com.example.data.model.CustomBaseShape
-import com.example.data.model.CustomEyeStyle
 import com.example.data.model.CustomLogoEmblem
 import com.example.data.model.CustomLogoSpec
 import com.example.data.model.CustomMascotSpec
@@ -272,7 +269,7 @@ fun LasticMascot(
         when (style) {
             MascotStyle.HOLLOW_BUG -> drawHollowBug(w, h, floatY, mood, ink, strokeW, palette.accent)
             MascotStyle.BABY_HORNET -> drawBabyHornet(w, h, floatY, mood, ink, strokeW)
-            MascotStyle.CUSTOM_MASCOT -> drawCustomMascot(w, h, floatY, mood, customSpec, ink, strokeW)
+            MascotStyle.CUSTOM_MASCOT -> drawCustomMascotLayered(w, h, floatY, mood, customSpec, strokeW)
             MascotStyle.MIKU_IDOL,
             MascotStyle.TETO_DRILL,
             MascotStyle.WAGURI_SWEET,
@@ -629,147 +626,6 @@ private fun DrawScope.drawBabyHornet(
             drawCircle(Color.White, radius = w * 0.020f, center = Offset(rx - rxEye * 0.22f, ey - ryEye * 0.35f))
             drawOval(Color(0xFFFFA5B8).copy(alpha = 0.65f), Offset(w * 0.28f, h * 0.55f + dy), Size(w * 0.07f, h * 0.034f))
             drawOval(Color(0xFFFFA5B8).copy(alpha = 0.65f), Offset(w * 0.65f, h * 0.55f + dy), Size(w * 0.07f, h * 0.034f))
-        }
-    }
-}
-
-private fun DrawScope.drawCustomMascot(
-    w: Float,
-    h: Float,
-    dy: Float,
-    mood: BlazeMood,
-    spec: CustomMascotSpec,
-    ink: Color,
-    strokeW: Float
-) {
-    val shell = Color(spec.shellColorHex)
-    val cloak = Color(spec.cloakColorHex)
-    val accent = Color(spec.accentColorHex)
-
-    // Optional back twin pigtails
-    if (spec.accessory == CustomAccessory.TWIN_PIGTAILS) {
-        drawOval(accent, Offset(w * 0.10f, h * 0.34f + dy), Size(w * 0.14f, h * 0.38f))
-        drawOval(ink, Offset(w * 0.10f, h * 0.34f + dy), Size(w * 0.14f, h * 0.38f), style = Stroke(strokeW))
-        drawOval(accent, Offset(w * 0.76f, h * 0.34f + dy), Size(w * 0.14f, h * 0.38f))
-        drawOval(ink, Offset(w * 0.76f, h * 0.34f + dy), Size(w * 0.14f, h * 0.38f), style = Stroke(strokeW))
-    }
-
-    // Body / Cloak
-    val bodyRect = Offset(w * 0.32f, h * 0.60f + dy)
-    drawRoundRect(cloak, bodyRect, Size(w * 0.36f, h * 0.27f), CornerRadius(w * 0.14f, w * 0.14f))
-    drawRoundRect(ink, bodyRect, Size(w * 0.36f, h * 0.27f), CornerRadius(w * 0.14f, w * 0.14f), style = Stroke(strokeW))
-
-    // Head base
-    if (spec.accessory == CustomAccessory.HORNET_HORNS) {
-        val hornMask = Path().apply {
-            moveTo(w * 0.30f, h * 0.13f + dy)
-            cubicTo(w * 0.24f, h * 0.24f + dy, w * 0.24f, h * 0.37f + dy, w * 0.26f, h * 0.44f + dy)
-            cubicTo(w * 0.23f, h * 0.56f + dy, w * 0.34f, h * 0.64f + dy, w * 0.50f, h * 0.64f + dy)
-            cubicTo(w * 0.66f, h * 0.64f + dy, w * 0.77f, h * 0.56f + dy, w * 0.74f, h * 0.44f + dy)
-            cubicTo(w * 0.76f, h * 0.37f + dy, w * 0.76f, h * 0.24f + dy, w * 0.70f, h * 0.13f + dy)
-            cubicTo(w * 0.64f, h * 0.23f + dy, w * 0.57f, h * 0.30f + dy, w * 0.50f, h * 0.30f + dy)
-            cubicTo(w * 0.43f, h * 0.30f + dy, w * 0.36f, h * 0.23f + dy, w * 0.30f, h * 0.13f + dy)
-            close()
-        }
-        drawPath(hornMask, color = shell)
-        drawPath(hornMask, color = ink, style = Stroke(strokeW, join = StrokeJoin.Round))
-    } else if (spec.baseShape == CustomBaseShape.HOLLOW_BUG || spec.accessory == CustomAccessory.VESSEL_HORNS) {
-        val lAnt = Path().apply {
-            moveTo(w * 0.38f, h * 0.30f + dy)
-            cubicTo(w * 0.31f, h * 0.15f + dy, w * 0.21f, h * 0.14f + dy, w * 0.20f, h * 0.21f + dy)
-        }
-        val rAnt = Path().apply {
-            moveTo(w * 0.62f, h * 0.30f + dy)
-            cubicTo(w * 0.69f, h * 0.15f + dy, w * 0.79f, h * 0.14f + dy, w * 0.80f, h * 0.21f + dy)
-        }
-        drawPath(lAnt, color = ink, style = Stroke(strokeW * 1.3f, cap = StrokeCap.Round))
-        drawPath(rAnt, color = ink, style = Stroke(strokeW * 1.3f, cap = StrokeCap.Round))
-        drawCircle(accent, radius = w * 0.042f, center = Offset(w * 0.20f, h * 0.21f + dy))
-        drawCircle(ink, radius = w * 0.042f, center = Offset(w * 0.20f, h * 0.21f + dy), style = Stroke(strokeW * 0.7f))
-        drawCircle(accent, radius = w * 0.042f, center = Offset(w * 0.80f, h * 0.21f + dy))
-        drawCircle(ink, radius = w * 0.042f, center = Offset(w * 0.80f, h * 0.21f + dy), style = Stroke(strokeW * 0.7f))
-        drawOval(shell, Offset(w * 0.23f, h * 0.26f + dy), Size(w * 0.54f, h * 0.39f))
-        drawOval(ink, Offset(w * 0.23f, h * 0.26f + dy), Size(w * 0.54f, h * 0.39f), style = Stroke(strokeW))
-    } else {
-        if (spec.baseShape == CustomBaseShape.FLOPPY_BUNNY) {
-            drawOval(shell, Offset(w * 0.29f, h * 0.08f + dy), Size(w * 0.14f, h * 0.28f))
-            drawOval(ink, Offset(w * 0.29f, h * 0.08f + dy), Size(w * 0.14f, h * 0.28f), style = Stroke(strokeW))
-            drawOval(shell, Offset(w * 0.57f, h * 0.08f + dy), Size(w * 0.14f, h * 0.28f))
-            drawOval(ink, Offset(w * 0.57f, h * 0.08f + dy), Size(w * 0.14f, h * 0.28f), style = Stroke(strokeW))
-        } else if (spec.baseShape == CustomBaseShape.CHUBBY_KITTY || spec.accessory == CustomAccessory.CAT_EARS) {
-            val lEar = Path().apply {
-                moveTo(w * 0.25f, h * 0.37f + dy)
-                lineTo(w * 0.23f, h * 0.16f + dy)
-                lineTo(w * 0.41f, h * 0.28f + dy)
-                close()
-            }
-            val rEar = Path().apply {
-                moveTo(w * 0.75f, h * 0.37f + dy)
-                lineTo(w * 0.77f, h * 0.16f + dy)
-                lineTo(w * 0.59f, h * 0.28f + dy)
-                close()
-            }
-            drawPath(lEar, color = shell)
-            drawPath(lEar, color = ink, style = Stroke(strokeW, join = StrokeJoin.Round))
-            drawPath(rEar, color = shell)
-            drawPath(rEar, color = ink, style = Stroke(strokeW, join = StrokeJoin.Round))
-        }
-        drawOval(shell, Offset(w * 0.23f, h * 0.27f + dy), Size(w * 0.54f, h * 0.38f))
-        drawOval(ink, Offset(w * 0.23f, h * 0.27f + dy), Size(w * 0.54f, h * 0.38f), style = Stroke(strokeW))
-    }
-
-    // Extra head accessory overlays
-    when (spec.accessory) {
-        CustomAccessory.BLACK_HEADBAND -> {
-            drawArc(
-                color = accent,
-                startAngle = 205f,
-                sweepAngle = 130f,
-                useCenter = false,
-                topLeft = Offset(w * 0.24f, h * 0.18f + dy),
-                size = Size(w * 0.52f, h * 0.24f),
-                style = Stroke(width = w * 0.045f, cap = StrokeCap.Round)
-            )
-        }
-        CustomAccessory.TINY_CROWN -> {
-            val crown = Path().apply {
-                moveTo(w * 0.38f, h * 0.27f + dy)
-                lineTo(w * 0.36f, h * 0.15f + dy)
-                lineTo(w * 0.44f, h * 0.21f + dy)
-                lineTo(w * 0.50f, h * 0.13f + dy)
-                lineTo(w * 0.56f, h * 0.21f + dy)
-                lineTo(w * 0.64f, h * 0.15f + dy)
-                lineTo(w * 0.62f, h * 0.27f + dy)
-                close()
-            }
-            drawPath(crown, color = Color(0xFFFFD354))
-            drawPath(crown, color = ink, style = Stroke(strokeW * 0.8f, join = StrokeJoin.Round))
-        }
-        CustomAccessory.FLOWER_SPROUT -> {
-            drawCircle(Color(0xFF47B385), radius = w * 0.045f, center = Offset(w * 0.50f, h * 0.19f + dy))
-            drawCircle(accent, radius = w * 0.032f, center = Offset(w * 0.54f, h * 0.21f + dy))
-        }
-        else -> Unit
-    }
-
-    // Eyes
-    when (spec.eyeStyle) {
-        CustomEyeStyle.HOLLOW_VOID -> {
-            drawOval(ink, Offset(w * 0.315f, h * 0.36f + dy), Size(w * 0.135f, h * 0.175f))
-            drawOval(ink, Offset(w * 0.55f, h * 0.36f + dy), Size(w * 0.135f, h * 0.175f))
-        }
-        CustomEyeStyle.SPARKLE_ANIME -> {
-            drawChibiFace(w, h, dy, mood, ink, strokeW, blush = accent.copy(alpha = 0.45f), eyeColor = accent, sparkles = true)
-        }
-        CustomEyeStyle.SLEEPY_COZY -> {
-            drawArc(ink, 190f, 160f, false, Offset(w * 0.33f, h * 0.43f + dy), Size(w * 0.11f, h * 0.07f), style = Stroke(strokeW, cap = StrokeCap.Round))
-            drawArc(ink, 190f, 160f, false, Offset(w * 0.56f, h * 0.43f + dy), Size(w * 0.11f, h * 0.07f), style = Stroke(strokeW, cap = StrokeCap.Round))
-        }
-        CustomEyeStyle.STAR_EYES -> {
-            drawCircle(accent, radius = w * 0.068f, center = Offset(w * 0.385f, h * 0.45f + dy))
-            drawCircle(accent, radius = w * 0.068f, center = Offset(w * 0.615f, h * 0.45f + dy))
-            drawCircle(Color.White, radius = w * 0.026f, center = Offset(w * 0.385f, h * 0.45f + dy))
-            drawCircle(Color.White, radius = w * 0.026f, center = Offset(w * 0.615f, h * 0.45f + dy))
         }
     }
 }

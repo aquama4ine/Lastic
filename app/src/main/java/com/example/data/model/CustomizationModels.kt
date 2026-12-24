@@ -113,10 +113,14 @@ enum class MascotStyle(
 }
 
 enum class CustomBaseShape(val key: String, val label: String) {
-    HOLLOW_BUG("bug", "Lumen Beetle"),
-    ANIME_CHIBI("anime", "Anime Chibi"),
+    HOLLOW_BUG("bug", "Beetle"),
+    ANIME_CHIBI("anime", "Chibi"),
     FLOPPY_BUNNY("bunny", "Bunny"),
-    CHUBBY_KITTY("kitty", "Kitty");
+    CHUBBY_KITTY("kitty", "Kitty"),
+    BEAR_CUB("bear", "Bear"),
+    FROGGY_PAL("frog", "Frog"),
+    GHOST_BLOB("ghost", "Ghost"),
+    STAR_SPRITE("star", "Star");
 
     companion object {
         fun fromKey(key: String?): CustomBaseShape =
@@ -126,9 +130,13 @@ enum class CustomBaseShape(val key: String, val label: String) {
 
 enum class CustomEyeStyle(val key: String, val label: String) {
     HOLLOW_VOID("void", "Void Oval"),
-    SPARKLE_ANIME("sparkle", "Anime Sparkle"),
-    SLEEPY_COZY("cozy", "Cozy Curve"),
-    STAR_EYES("star", "Starry");
+    SPARKLE_ANIME("sparkle", "Sparkle"),
+    SLEEPY_COZY("cozy", "Cozy"),
+    STAR_EYES("star", "Starry"),
+    WINK_CHEER("wink", "Wink"),
+    HEART_EYES("heart", "Hearts"),
+    PIXEL_DOTS("dots", "Tiny Dots"),
+    HAPPY_ARCS("happy", "Smile Arcs");
 
     companion object {
         fun fromKey(key: String?): CustomEyeStyle =
@@ -136,11 +144,91 @@ enum class CustomEyeStyle(val key: String, val label: String) {
     }
 }
 
+enum class CustomMouthStyle(val key: String, val label: String) {
+    AUTO_MOOD("auto", "Auto Mood"),
+    SWEET_SMILE("smile", "Smile"),
+    CAT_W("cat", "Cat :3"),
+    OPEN_YAY("yay", "Yay D"),
+    TINY_O("tiny_o", "Tiny o"),
+    SMIRK_CHEEK("smirk", "Smirk"),
+    NONE("none", "None");
+
+    companion object {
+        fun fromKey(key: String?): CustomMouthStyle =
+            entries.firstOrNull { it.key == key } ?: AUTO_MOOD
+    }
+}
+
+enum class CustomBlushStyle(val key: String, val label: String) {
+    SOFT_OVAL("oval", "Soft Blush"),
+    NONE("none", "None"),
+    FRECKLES("freckles", "Freckles"),
+    ANIME_LINES("lines", "Lines"),
+    HEARTS("hearts", "Hearts"),
+    BANDAGE("bandage", "Bandage");
+
+    companion object {
+        fun fromKey(key: String?): CustomBlushStyle =
+            entries.firstOrNull { it.key == key } ?: SOFT_OVAL
+    }
+}
+
+enum class CustomOutfitStyle(val key: String, val label: String) {
+    COZY_CLOAK("cloak", "Cloak"),
+    HOODIE("hoodie", "Hoodie"),
+    SCARF_WRAP("scarf", "Scarf"),
+    SAILOR_BOW("bow", "Ribbon Bow"),
+    CAPE_MANTLE("cape", "Star Cape"),
+    FLOATING_BLOB("float", "Floaty");
+
+    companion object {
+        fun fromKey(key: String?): CustomOutfitStyle =
+            entries.firstOrNull { it.key == key } ?: COZY_CLOAK
+    }
+}
+
+enum class CustomAuraStyle(val key: String, val label: String, val coinPrice: Int = 0) {
+    NONE("none", "None", 0),
+    SOFT_GLOW("glow", "Halo Glow", 0),
+    SPARKLES("sparkles", "Sparkles", 0),
+    FLOATING_HEARTS("hearts", "Hearts", 80),
+    SAKURA_PETALS("petals", "Petals", 100),
+    ORBIT_RINGS("orbits", "Orbit Rings", 130);
+
+    val isFree: Boolean get() = coinPrice <= 0
+    val partKey: String get() = "aura:$key"
+
+    companion object {
+        fun fromKey(key: String?): CustomAuraStyle =
+            entries.firstOrNull { it.key == key } ?: NONE
+    }
+}
+
+enum class CustomFaceGear(val key: String, val label: String, val coinPrice: Int = 0) {
+    NONE("none", "None", 0),
+    ROUND_GLASSES("glasses", "Glasses", 0),
+    STAR_CLIP("star_clip", "Star Clip", 0),
+    COOL_SHADES("shades", "Shades", 90),
+    MINI_HALO("halo", "Mini Halo", 120),
+    MUSIC_PHONES("phones", "Headphones", 140);
+
+    val isFree: Boolean get() = coinPrice <= 0
+    val partKey: String get() = "face:$key"
+
+    companion object {
+        fun fromKey(key: String?): CustomFaceGear =
+            entries.firstOrNull { it.key == key } ?: NONE
+    }
+}
+
 enum class CustomAccessory(val key: String, val label: String, val coinPrice: Int = 0) {
+    NONE("none", "None", 0),
     VESSEL_HORNS("horns", "Glow Antennae", 0),
     CAT_EARS("ears", "Kitty Ears", 0),
+    BEAR_EARS("bear_ears", "Bear Ears", 0),
     FLOWER_SPROUT("sprout", "Clover Sprout", 0),
     BLACK_HEADBAND("headband", "Ribbon Band", 90),
+    WIZARD_HAT("wizard_hat", "Tiny Hat", 120),
     HORNET_HORNS("hornet_horns", "Silk Horns", 140),
     TWIN_PIGTAILS("twintails", "Twin Pigtails", 180),
     TINY_CROWN("crown", "Mini Crown", 220);
@@ -167,6 +255,8 @@ object CustomCreatorCatalog {
         CustomColorOption(0xFFF7F7FAL, "Alabaster", 0),
         CustomColorOption(0xFFFFE5DCL, "Peach Cream", 0),
         CustomColorOption(0xFFD9AE89L, "Warm Caramel", 0),
+        CustomColorOption(0xFFB7E4C7L, "Matcha Mint", 0),
+        CustomColorOption(0xFFCDE7FAL, "Sky Mochi", 0),
         CustomColorOption(0xFF37C7C0L, "Idol Turquoise", 100),
         CustomColorOption(0xFF211B2EL, "Midnight Plum", 110),
         CustomColorOption(0xFFFFD885L, "Starlight Gold", 120)
@@ -176,6 +266,7 @@ object CustomCreatorCatalog {
         CustomColorOption(0xFF2E354CL, "Slate Indigo", 0),
         CustomColorOption(0xFF47B385L, "Matcha Sage", 0),
         CustomColorOption(0xFFF4F6FAL, "Frost White", 0),
+        CustomColorOption(0xFF4A90D9L, "Denim Sky", 0),
         CustomColorOption(0xFFE84F82L, "Crimson Silk", 100),
         CustomColorOption(0xFF171923L, "Obsidian Void", 110),
         CustomColorOption(0xFF7B5EA7L, "Royal Violet", 130)
@@ -185,8 +276,43 @@ object CustomCreatorCatalog {
         CustomColorOption(0xFF67D6E6L, "Soul Cyan", 0),
         CustomColorOption(0xFFFF7A2FL, "Ember Orange", 0),
         CustomColorOption(0xFF6CD4A5L, "Clover Mint", 0),
+        CustomColorOption(0xFFA78BFAL, "Lilac Pop", 0),
         CustomColorOption(0xFFFF88AEL, "Sakura Pink", 90),
         CustomColorOption(0xFFFFD354L, "Crown Gold", 120)
+    )
+
+    val eyeColors = listOf(
+        CustomColorOption(0xFF67D6E6L, "Cyan", 0),
+        CustomColorOption(0xFF141722L, "Obsidian", 0),
+        CustomColorOption(0xFFFF88AEL, "Sakura", 0),
+        CustomColorOption(0xFF47B385L, "Emerald", 0),
+        CustomColorOption(0xFFFFC95CL, "Amber", 0),
+        CustomColorOption(0xFF8B5CF6L, "Violet", 0),
+        CustomColorOption(0xFFE84F82L, "Ruby", 0)
+    )
+
+    val outlineColors = listOf(
+        CustomColorOption(0xFF141722L, "Ink Black", 0),
+        CustomColorOption(0xFF3E2D26L, "Cocoa Ink", 0),
+        CustomColorOption(0xFF283A5AL, "Navy Ink", 0),
+        CustomColorOption(0xFF4A2545L, "Plum Ink", 0),
+        CustomColorOption(0xFF1F4D3FL, "Pine Ink", 0),
+        CustomColorOption(0xFF5A5D72L, "Soft Slate", 0)
+    )
+
+    val doodlePalette = listOf(
+        0xFF141722L,
+        0xFFFFFFFFL,
+        0xFFFF7A2FL,
+        0xFFE84F82L,
+        0xFFFF88AEL,
+        0xFFFFD354L,
+        0xFF47B385L,
+        0xFF2B9EB3L,
+        0xFF4A90D9L,
+        0xFF8B5CF6L,
+        0xFFA06B48L,
+        0xFF94A3B8L
     )
 }
 
@@ -204,6 +330,49 @@ enum class CoinPack(
     val priceLabel: String get() = "$${"%.2f".format(priceUsd)}"
 }
 
+/**
+ * Compact vector stroke stored in normalized 0f..1f mascot coordinates
+ * so user doodles scale cleanly at every mascot size and animate with hops/bobbing.
+ */
+data class MascotDoodleStroke(
+    val colorHex: Long = 0xFF141722L,
+    val widthNorm: Float = 0.032f,
+    val points: List<Pair<Float, Float>> = emptyList()
+) {
+    fun encode(): String {
+        val color = (colorHex and 0xFFFFFFFFL).toString(16)
+        val wInt = (widthNorm.coerceIn(0.008f, 0.12f) * 1000f).toInt()
+        val pts = points.take(MAX_POINTS_PER_STROKE).joinToString(",") { (x, y) ->
+            val xi = (x.coerceIn(0f, 1f) * 999f).toInt()
+            val yi = (y.coerceIn(0f, 1f) * 999f).toInt()
+            "$xi.$yi"
+        }
+        return "$color:$wInt:$pts"
+    }
+
+    companion object {
+        const val MAX_STROKES = 64
+        const val MAX_POINTS_PER_STROKE = 64
+
+        fun decode(raw: String): MascotDoodleStroke? {
+            if (raw.isBlank()) return null
+            val parts = raw.split(":")
+            if (parts.size < 3) return null
+            val color = parts[0].toLongOrNull(16)?.let { it or 0xFF000000L } ?: 0xFF141722L
+            val wNorm = ((parts[1].toIntOrNull() ?: 32) / 1000f).coerceIn(0.008f, 0.12f)
+            val pts = parts[2].split(",").mapNotNull { token ->
+                val xy = token.split(".")
+                if (xy.size != 2) return@mapNotNull null
+                val x = (xy[0].toIntOrNull() ?: return@mapNotNull null) / 999f
+                val y = (xy[1].toIntOrNull() ?: return@mapNotNull null) / 999f
+                x.coerceIn(0f, 1f) to y.coerceIn(0f, 1f)
+            }
+            if (pts.isEmpty()) return null
+            return MascotDoodleStroke(colorHex = color, widthNorm = wNorm, points = pts)
+        }
+    }
+}
+
 data class CustomMascotSpec(
     val name: String = "My Companion",
     val baseShape: CustomBaseShape = CustomBaseShape.HOLLOW_BUG,
@@ -211,18 +380,46 @@ data class CustomMascotSpec(
     val cloakColorHex: Long = 0xFF2E354CL,
     val accentColorHex: Long = 0xFF67D6E6L,
     val eyeStyle: CustomEyeStyle = CustomEyeStyle.HOLLOW_VOID,
-    val accessory: CustomAccessory = CustomAccessory.VESSEL_HORNS
+    val accessory: CustomAccessory = CustomAccessory.VESSEL_HORNS,
+    val mouthStyle: CustomMouthStyle = CustomMouthStyle.AUTO_MOOD,
+    val blushStyle: CustomBlushStyle = CustomBlushStyle.SOFT_OVAL,
+    val outfitStyle: CustomOutfitStyle = CustomOutfitStyle.COZY_CLOAK,
+    val auraStyle: CustomAuraStyle = CustomAuraStyle.NONE,
+    val faceGear: CustomFaceGear = CustomFaceGear.NONE,
+    val eyeColorHex: Long = 0xFF67D6E6L,
+    val outlineColorHex: Long = 0xFF141722L,
+    val doodleOnly: Boolean = false,
+    val doodleStrokes: List<MascotDoodleStroke> = emptyList()
 ) {
+    val hasDoodle: Boolean get() = doodleStrokes.isNotEmpty()
+
     fun encode(): String {
-        val safeName = name.replace("|", " ").trim().ifBlank { "My Companion" }.take(24)
+        val safeName = name
+            .replace("|", " ")
+            .replace(";", " ")
+            .trim()
+            .ifBlank { "My Companion" }
+            .take(24)
+        val encodedDoodle = doodleStrokes
+            .takeLast(MascotDoodleStroke.MAX_STROKES)
+            .joinToString(";") { it.encode() }
         return listOf(
             safeName,
             baseShape.key,
-            shellColorHex.toString(16),
-            cloakColorHex.toString(16),
-            accentColorHex.toString(16),
+            (shellColorHex or 0xFF000000L).toString(16),
+            (cloakColorHex or 0xFF000000L).toString(16),
+            (accentColorHex or 0xFF000000L).toString(16),
             eyeStyle.key,
-            accessory.key
+            accessory.key,
+            mouthStyle.key,
+            blushStyle.key,
+            outfitStyle.key,
+            auraStyle.key,
+            faceGear.key,
+            (eyeColorHex or 0xFF000000L).toString(16),
+            (outlineColorHex or 0xFF000000L).toString(16),
+            if (doodleOnly) "1" else "0",
+            encodedDoodle
         ).joinToString("|")
     }
 
@@ -231,14 +428,29 @@ data class CustomMascotSpec(
             if (raw.isNullOrBlank()) return CustomMascotSpec()
             val parts = raw.split("|")
             if (parts.size < 7) return CustomMascotSpec()
+            val strokes = if (parts.size >= 16 && parts[15].isNotBlank()) {
+                parts[15].split(";").mapNotNull { MascotDoodleStroke.decode(it) }
+                    .takeLast(MascotDoodleStroke.MAX_STROKES)
+            } else {
+                emptyList()
+            }
             return CustomMascotSpec(
                 name = parts[0].ifBlank { "My Companion" },
                 baseShape = CustomBaseShape.fromKey(parts[1]),
-                shellColorHex = parts[2].toLongOrNull(16) ?: 0xFFF7F7FAL,
-                cloakColorHex = parts[3].toLongOrNull(16) ?: 0xFF2E354CL,
-                accentColorHex = parts[4].toLongOrNull(16) ?: 0xFF67D6E6L,
+                shellColorHex = (parts[2].toLongOrNull(16) ?: 0xFFF7F7FAL) or 0xFF000000L,
+                cloakColorHex = (parts[3].toLongOrNull(16) ?: 0xFF2E354CL) or 0xFF000000L,
+                accentColorHex = (parts[4].toLongOrNull(16) ?: 0xFF67D6E6L) or 0xFF000000L,
                 eyeStyle = CustomEyeStyle.fromKey(parts[5]),
-                accessory = CustomAccessory.fromKey(parts[6])
+                accessory = CustomAccessory.fromKey(parts[6]),
+                mouthStyle = if (parts.size > 7) CustomMouthStyle.fromKey(parts[7]) else CustomMouthStyle.AUTO_MOOD,
+                blushStyle = if (parts.size > 8) CustomBlushStyle.fromKey(parts[8]) else CustomBlushStyle.SOFT_OVAL,
+                outfitStyle = if (parts.size > 9) CustomOutfitStyle.fromKey(parts[9]) else CustomOutfitStyle.COZY_CLOAK,
+                auraStyle = if (parts.size > 10) CustomAuraStyle.fromKey(parts[10]) else CustomAuraStyle.NONE,
+                faceGear = if (parts.size > 11) CustomFaceGear.fromKey(parts[11]) else CustomFaceGear.NONE,
+                eyeColorHex = if (parts.size > 12) (parts[12].toLongOrNull(16) ?: 0xFF67D6E6L) or 0xFF000000L else (parts[4].toLongOrNull(16) ?: 0xFF67D6E6L) or 0xFF000000L,
+                outlineColorHex = if (parts.size > 13) (parts[13].toLongOrNull(16) ?: 0xFF141722L) or 0xFF000000L else 0xFF141722L,
+                doodleOnly = parts.size > 14 && parts[14] == "1",
+                doodleStrokes = strokes
             )
         }
     }
