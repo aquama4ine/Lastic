@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -139,12 +140,22 @@ fun RewardedAdDialog(
                     onFailedToShow = { diag ->
                         uiState = RewardedAdUiState.ERROR
                         diagnostic = diag
+                        Toast.makeText(
+                            hostActivity,
+                            "AdMob Error ${diag.code}: ${diag.rawMessage}",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 )
             },
             onFailed = { diag ->
                 uiState = RewardedAdUiState.ERROR
                 diagnostic = diag
+                Toast.makeText(
+                    hostActivity,
+                    "AdMob Error ${diag.code}: ${diag.rawMessage}",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         )
     }
@@ -448,7 +459,10 @@ private fun DiagnosticErrorCard(
                 DiagnosticRow("Domain", diagnostic.domain)
                 DiagnosticRow("Message", diagnostic.rawMessage)
                 if (!diagnostic.responseId.isNullOrBlank()) {
-                    DiagnosticRow("Response", diagnostic.responseId)
+                    DiagnosticRow("Response ID", diagnostic.responseId)
+                }
+                if (!diagnostic.responseInfo.isNullOrBlank()) {
+                    DiagnosticRow("Response Info", diagnostic.responseInfo)
                 }
             }
         }

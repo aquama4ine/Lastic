@@ -918,11 +918,32 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(8.dp))
             StickerButton(
-                text = if (protection.accessibilityEnabled) "Blocker Active (Manage)" else "Enable Incognito Blocker",
+                text = when {
+                    protection.accessibilityEnabled -> "Blocker Active (Manage)"
+                    protection.serviceMalfunctioning -> "Blocker Stopped — Tap to Fix"
+                    else -> "Enable Incognito Blocker"
+                },
                 onClick = { onOpenPermissionWizard() },
-                style = if (protection.accessibilityEnabled) StickerButtonStyle.EMBER_ORANGE else StickerButtonStyle.PRIMARY_BLACK,
+                style = when {
+                    protection.accessibilityEnabled -> StickerButtonStyle.EMBER_ORANGE
+                    else -> StickerButtonStyle.PRIMARY_BLACK
+                },
                 height = 48.dp,
                 modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            StickerButton(
+                text = if (protection.batteryUnrestricted) {
+                    "Background Keep-Alive: Unrestricted"
+                } else {
+                    "Keep Alive in Background (Battery)"
+                },
+                onClick = { openBatteryOptimizationSettings(context) },
+                style = StickerButtonStyle.SECONDARY_WHITE,
+                height = 48.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_battery_keep_alive")
             )
             Spacer(Modifier.height(8.dp))
             SettingsToggle(

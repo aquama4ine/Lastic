@@ -43,6 +43,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -120,6 +121,21 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import kotlin.random.Random
 
+internal fun openBatteryOptimizationSettings(context: android.content.Context) {
+    val launchedList = runCatching {
+        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        true
+    }.getOrDefault(false)
+    if (!launchedList) {
+        runCatching {
+            val appInfo = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+            }
+            context.startActivity(appInfo)
+        }
+    }
+}
+
 @Composable
 fun ProtectionPermissionsDialog(
     protection: ProtectionState,
@@ -148,19 +164,33 @@ fun ProtectionPermissionsDialog(
         containerColor = pal.softSurface,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BlazeMascot(mood = BlazeMood.CURIOUS, size = 46.dp)
+                BlazeMascot(
+                    mood = if (protection.serviceMalfunctioning) BlazeMood.WORRIED else BlazeMood.CURIOUS,
+                    size = 46.dp
+                )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    "Arm Your Incognito Blocker",
+                    text = if (protection.serviceMalfunctioning) {
+                        "Fix Stopped Blocker"
+                    } else {
+                        "Arm Your Incognito Blocker"
+                    },
                     style = MaterialTheme.typography.headlineMedium,
                     color = pal.heading
                 )
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
-                    "Prominent Disclosure: Lastic uses Android's AccessibilityService API strictly on-device to detect adult site URLs and active incognito/private tabs in supported browsers (normal tabs are allowed) and show your 6m–10m delay timer. Passwords, messages, and browsing history are NEVER read, stored, or transmitted.",
+                    if (protection.serviceMalfunctioning) {
+                        "Permission is already granted, but Android stopped Lastic when it was closed from Recents. Toggle Lastic OFF then back ON in Accessibility Settings, and set Battery to Unrestricted so it keeps running."
+                    } else {
+                        "Prominent Disclosure: Lastic uses Android's AccessibilityService API strictly on-device to detect adult site URLs and active incognito/private tabs in supported browsers (normal tabs are allowed) and show your 6m–10m delay timer. Passwords, messages, and browsing history are NEVER read, stored, or transmitted."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = pal.secondary
                 )
@@ -168,18 +198,43 @@ fun ProtectionPermissionsDialog(
                 PermissionActionRow(
                     icon = Icons.Filled.Security,
                     title = "1. Adult & Incognito Blocker",
-                    subtitle = if (protection.accessibilityEnabled) "Active — allows normal tabs, blocks adult & incognito" else "Allows normal tabs; blocks adult sites & private tabs",
+                    subtitle = when {
+                        protection.accessibilityEnabled -> "Active — allows normal tabs, blocks adult & incognito"
+                        protection.serviceMalfunctioning -> "Stopped by Android — toggle OFF then ON to restart"
+                        else -> "Allows normal tabs; blocks adult sites & private tabs"
+                    },
                     granted = protection.accessibilityEnabled,
-                    buttonLabel = if (protection.accessibilityEnabled) "ACTIVE" else "GRANT",
+                    buttonLabel = when {
+                        protection.accessibilityEnabled -> "ACTIVE"
+                        protection.serviceMalfunctioning -> "FIX"
+                        else -> "GRANT"
+                    },
                     onClick = {
-                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
+                    }
+                )
+
+                PermissionActionRow(
+                    icon = Icons.Filled.BatteryChargingFull,
+                    title = "2. Keep Running in Background",
+                    subtitle = if (protection.batteryUnrestricted) {
+                        "Unrestricted — protected when closing from Recents"
+                    } else {
+                        "Set Lastic Battery to Unrestricted so closing won't stop it"
+                    },
+                    granted = protection.batteryUnrestricted,
+                    buttonLabel = if (protection.batteryUnrestricted) "OK" else "FIX",
+                    onClick = {
+                        openBatteryOptimizationSettings(context)
                     }
                 )
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     PermissionActionRow(
                         icon = Icons.Filled.NotificationsActive,
-                        title = "2. Instant STOP Alerts",
+                        title = "3. Instant STOP Alerts",
                         subtitle = "Sends STOP alerts if an adult site or incognito tab opens",
                         granted = notifRequested,
                         buttonLabel = if (notifRequested) "GRANTED" else "ALLOW",
@@ -187,8 +242,17 @@ fun ProtectionPermissionsDialog(
                             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
                     )
+                }
+
+                Text(
+                    "Tip: On Xiaomi, Samsung, Oppo, Realme, Vivo, or OnePlus phones, set Battery to Unrestricted, enable Autostart, and lock Lastic in Recents so swiping won't stop the blocker.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = pal.muted
+                )
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     Text(
-                        "Tip: If Android shows 'Restricted setting' for Accessibility, open App info → ⋮ → Allow restricted settings.",
+                        "If Android shows 'Restricted setting' for Accessibility, open App info → ⋮ → Allow restricted settings.",
                         style = MaterialTheme.typography.bodySmall,
                         color = pal.muted
                     )
@@ -496,13 +560,18 @@ fun HomeScreen(
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = if (allShieldReady) "Incognito Blocker: Armed" else "Enable Incognito Blocker",
+                                text = when {
+                                    allShieldReady -> "Incognito Blocker: Armed"
+                                    protection.serviceMalfunctioning -> "Blocker Stopped — Tap to Fix"
+                                    else -> "Enable Incognito Blocker"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = pal.heading
                             )
                             Text(
                                 text = when {
                                     allShieldReady -> "STOP alerts + private tab gate + top reminder armed"
+                                    protection.serviceMalfunctioning -> "Android stopped it when closed — restart & set Battery Unrestricted"
                                     else -> "One toggle — detects incognito tabs with instant STOP alerts"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
@@ -517,13 +586,17 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     StickerButton(
-                        text = if (allShieldReady) "Shield Active" else "Grant Permissions",
+                        text = when {
+                            allShieldReady -> "Shield Active"
+                            protection.serviceMalfunctioning -> "Fix Blocker"
+                            else -> "Grant Permissions"
+                        },
                         onClick = {
                             soundEngine.playTap()
                             onOpenPermissionWizard()
                         },
                         style = if (allShieldReady) StickerButtonStyle.SECONDARY_WHITE else StickerButtonStyle.PRIMARY_BLACK,
-                        height = 44.dp,
+                        height = 48.dp,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("home_grant_permissions")

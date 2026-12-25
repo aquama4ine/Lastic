@@ -2,14 +2,17 @@ package com.example.protection
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.example.MainActivity
 import com.example.R
 import com.example.data.engine.HonestyEngine
 import com.example.data.engine.MascotPersonality
+import com.example.data.local.GalleryImageStorage
 import com.example.data.local.LocalPrefsStore
 import com.example.data.model.MascotStyle
 import kotlinx.coroutines.CoroutineScope
@@ -50,9 +53,11 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        isServiceConnected = true
         ensureInitialized()
-        ProtectionMonitor.refreshPermissions(this)
-        StopAlertNotifier.ensureChannels(this)
+        Log.i(TAG, "EmberBlockerAccessibilityService connected.")
+        runCatching { ProtectionMonitor.refreshPermissions(this) }
+        runCatching { StopAlertNotifier.ensureChannels(this) }
         serviceScope.launch {
             val prefs = runCatching { localPrefsStore?.prefsFlow?.first() }.getOrNull() ?: return@launch
             watchPassUntilMs = prefs.blockedWatchPassUntilMs
@@ -68,6 +73,22 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
         }
     }
 
+    override fun onUnbind(intent: Intent?): Boolean {
+        isServiceConnected = false
+        cancelPendingBrowserCloseCheck()
+        overlayBlocker?.dismiss()
+        Log.w(TAG, "EmberBlockerAccessibilityService unbound by system.")
+        runCatching { ProtectionMonitor.refreshPermissions(this) }
+        return super.onUnbind(intent)
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Keep the AccessibilityService alive when user swipes Lastic away from Recents
+        Log.i(TAG, "App task removed from Recents — keeping blocker service alive.")
+        cancelPendingBrowserCloseCheck()
+        runCatching { ProtectionMonitor.refreshPermissions(this) }
+    }
+
     private fun ensureInitialized() {
         if (localPrefsStore == null) {
             localPrefsStore = LocalPrefsStore(this)
@@ -79,6 +100,14 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        try {
+            handleAccessibilityEventSafe(event)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Recovered from AccessibilityEvent error: ${t.message}")
+        }
+    }
+
+    private fun handleAccessibilityEventSafe(event: AccessibilityEvent) {
         ensureInitialized()
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName) {
@@ -105,7 +134,7 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
         cancelPendingBrowserCloseCheck()
 
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            eventNow - lastTreeScanMs < 350L
+            eventNow - lastTreeScanMs < SCAN_THROTTLE_MS
         ) {
             return
         }
@@ -211,9 +240,9 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
         val pkgToLeave = activeFlaggedBrowserPkg
         resetLocalGateState(clearWatchPass = true)
         StopAlertNotifier.cancelOngoingGateNotification(this)
-        performGlobalAction(GLOBAL_ACTION_BACK)
+        runCatching { performGlobalAction(GLOBAL_ACTION_BACK) }
         mainHandler.postDelayed({
-            performGlobalAction(GLOBAL_ACTION_HOME)
+            runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }
         }, 120L)
         if (pkgToLeave.isNotBlank()) {
             triggerPostBrowserCheckInNow()
@@ -294,6 +323,17 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
             val streakDays = prefs?.cachedStreakDays ?: 0L
             val persona = MascotPersonality.forStyle(style)
             val msg = persona.topStreakReminder(streakDays)
+            val predecodedBitmap = if (style == MascotStyle.GALLERY_MASCOT && !prefs?.galleryMascotPath.isNullOrBlank()) {
+                runCatching {
+                    GalleryImageStorage.loadBitmap(
+                        prefs!!.galleryMascotPath,
+                        prefs.galleryMascotRevision,
+                        isLogo = false
+                    )
+                }.getOrNull()
+            } else {
+                null
+            }
             overlayBlocker?.showTopReminder(
                 mascotDrawableRes = mascotDrawableFor(style),
                 galleryMascotPath = if (style == MascotStyle.GALLERY_MASCOT) prefs?.galleryMascotPath else null,
@@ -305,7 +345,8 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
                 },
                 onDismissTemporarily = {
                     topReminderSnoozeUntilMs = System.currentTimeMillis() + 30_000L
-                }
+                },
+                mascotBitmap = predecodedBitmap
             )
         }
     }
@@ -326,11 +367,14 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        isServiceConnected = false
         super.onDestroy()
         cancelPendingBrowserCloseCheck()
         mainHandler.removeCallbacksAndMessages(null)
         overlayBlocker?.dismiss()
         serviceScope.cancel()
+        Log.w(TAG, "EmberBlockerAccessibilityService destroyed.")
+        runCatching { ProtectionMonitor.refreshPermissions(this) }
     }
 
     private data class ScanCue(
@@ -339,26 +383,31 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
         val hasVideoPlayback: Boolean
     )
 
+    private class NodeScanBudget(var visited: Int = 0)
+
     private fun scanActiveBrowserWindows(targetPkg: String): ScanCue {
-        var isIncognito = false
-        var isAdult = false
-        var hasVideo = false
-
-        val roots = mutableListOf<AccessibilityNodeInfo>()
-        rootInActiveWindow?.let { r ->
-            if (r.packageName?.toString() == targetPkg) {
-                roots.add(r)
+        val root = runCatching { rootInActiveWindow }.getOrNull()
+            ?: return ScanCue(isIncognito = false, isAdultSite = false, hasVideoPlayback = false)
+        return try {
+            val rootPkg = runCatching { root.packageName?.toString() }.getOrNull()
+            if (rootPkg != targetPkg) {
+                ScanCue(isIncognito = false, isAdultSite = false, hasVideoPlayback = false)
+            } else {
+                scanTreeForActiveIncognitoOrAdult(root, budget = NodeScanBudget())
             }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Skipped interrupted browser window scan: ${t.message}")
+            ScanCue(isIncognito = false, isAdultSite = false, hasVideoPlayback = false)
+        } finally {
+            recycleIfNeeded(root)
         }
+    }
 
-        for (root in roots) {
-            val cue = scanTreeForActiveIncognitoOrAdult(root)
-            if (cue.isIncognito) isIncognito = true
-            if (cue.isAdultSite) isAdult = true
-            if (cue.hasVideoPlayback) hasVideo = true
-            if (isIncognito && isAdult) break
+    @Suppress("DEPRECATION")
+    private fun recycleIfNeeded(node: AccessibilityNodeInfo) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching { node.recycle() }
         }
-        return ScanCue(isIncognito, isAdult, hasVideo)
     }
 
     private fun isIgnoredTransientPackage(pkg: String): Boolean {
@@ -396,30 +445,41 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
     private fun scanTreeForActiveIncognitoOrAdult(
         node: AccessibilityNodeInfo,
         depth: Int = 0,
-        insideChromeOrSwitcher: Boolean = false
+        insideChromeOrSwitcher: Boolean = false,
+        budget: NodeScanBudget = NodeScanBudget()
     ): ScanCue {
-        if (depth > 14 || !node.isVisibleToUser) {
+        if (depth > MAX_SCAN_DEPTH || budget.visited >= MAX_SCAN_NODES) {
             return ScanCue(isIncognito = false, isAdultSite = false, hasVideoPlayback = false)
         }
+        budget.visited += 1
+
+        val visible = runCatching { node.isVisibleToUser }.getOrDefault(false)
+        if (!visible) {
+            return ScanCue(isIncognito = false, isAdultSite = false, hasVideoPlayback = false)
+        }
+
         var isIncognito = false
         var isAdultSite = false
         var hasVideo = false
 
-        val text = node.text?.toString()?.lowercase()?.trim() ?: ""
-        val desc = node.contentDescription?.toString()?.lowercase()?.trim() ?: ""
-        val viewId = node.viewIdResourceName?.lowercase() ?: ""
+        val text = runCatching { node.text?.toString()?.lowercase()?.trim() }.getOrNull().orEmpty()
+        val desc = runCatching { node.contentDescription?.toString()?.lowercase()?.trim() }.getOrNull().orEmpty()
+        val viewId = runCatching { node.viewIdResourceName?.lowercase() }.getOrNull().orEmpty()
         val combinedLabel = "$text $desc"
 
         val inSwitcherNow = insideChromeOrSwitcher ||
             TAB_SWITCHER_OR_CHROME_IDS.any { viewId.contains(it) }
+
+        val isCheckable = runCatching { node.isCheckable }.getOrDefault(false)
+        val isClickable = runCatching { node.isClickable || node.isLongClickable }.getOrDefault(false)
 
         // Only detect genuine active incognito/private windows — NEVER normal-tab menus, icons, or tab switcher pills
         val isMenuOrToggleButton =
             inSwitcherNow ||
                 INCOGNITO_FALSE_POSITIVE_PHRASES.any { combinedLabel.contains(it) } ||
                 INCOGNITO_FALSE_POSITIVE_IDS.any { viewId.contains(it) } ||
-                node.isCheckable ||
-                ((node.isClickable || node.isLongClickable) && !ACTIVE_INCOGNITO_BANNER_ONLY.any { combinedLabel.contains(it) })
+                isCheckable ||
+                (isClickable && !ACTIVE_INCOGNITO_BANNER_ONLY.any { combinedLabel.contains(it) })
 
         if (!isMenuOrToggleButton) {
             if (
@@ -451,10 +511,15 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
             hasVideo = true
         }
 
-        val count = node.childCount
+        val count = runCatching { node.childCount }.getOrDefault(0).coerceAtLeast(0)
         for (i in 0 until count) {
-            val child = node.getChild(i) ?: continue
-            val childCue = scanTreeForActiveIncognitoOrAdult(child, depth + 1, inSwitcherNow)
+            if (budget.visited >= MAX_SCAN_NODES) break
+            val child = runCatching { node.getChild(i) }.getOrNull() ?: continue
+            val childCue = try {
+                scanTreeForActiveIncognitoOrAdult(child, depth + 1, inSwitcherNow, budget)
+            } finally {
+                recycleIfNeeded(child)
+            }
             if (childCue.isIncognito) isIncognito = true
             if (childCue.isAdultSite) isAdultSite = true
             if (childCue.hasVideoPlayback) hasVideo = true
@@ -478,8 +543,16 @@ class EmberBlockerAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        private const val TAG = "LasticBlocker"
         const val EXTRA_GATE_ROUTE = "ember_gate_route"
         private const val WATCH_PASS_DURATION_MS = 15 * 60_000L
+        private const val SCAN_THROTTLE_MS = 450L
+        private const val MAX_SCAN_DEPTH = 12
+        private const val MAX_SCAN_NODES = 260
+
+        @Volatile
+        var isServiceConnected: Boolean = false
+            private set
 
         private val TAB_SWITCHER_OR_CHROME_IDS = listOf(
             "tab_switcher",

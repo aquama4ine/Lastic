@@ -3,6 +3,7 @@ package com.example.protection
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.PixelFormat
@@ -239,7 +240,8 @@ class EmberOverlayBlocker(private val context: Context) {
         streakDays: Long,
         message: String,
         onCloseTab: () -> Unit,
-        onDismissTemporarily: () -> Unit
+        onDismissTemporarily: () -> Unit,
+        mascotBitmap: Bitmap? = null
     ) {
         mainHandler.post {
             if (overlayView != null) return@post
@@ -304,8 +306,11 @@ class EmberOverlayBlocker(private val context: Context) {
                 clipToOutline = true
                 when {
                     mascotDrawableRes != null -> setImageResource(mascotDrawableRes)
+                    mascotBitmap != null -> setImageBitmap(mascotBitmap)
                     !galleryMascotPath.isNullOrBlank() -> {
-                        val bmp = GalleryImageStorage.loadBitmap(galleryMascotPath, galleryMascotRev, isLogo = false)
+                        val bmp = runCatching {
+                            GalleryImageStorage.loadBitmap(galleryMascotPath, galleryMascotRev, isLogo = false)
+                        }.getOrNull()
                         if (bmp != null) setImageBitmap(bmp) else setImageResource(R.mipmap.ic_launcher_round)
                     }
                     else -> setImageResource(R.mipmap.ic_launcher_round)

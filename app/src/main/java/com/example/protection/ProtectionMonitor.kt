@@ -2,6 +2,8 @@ package com.example.protection
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -9,7 +11,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 data class ProtectionState(
+    /** True when the AccessibilityService is actively bound and receiving events right now. */
     val accessibilityEnabled: Boolean = false,
+    /** True when the user has already toggled Lastic ON in Android Accessibility Settings. */
+    val accessibilitySettingEnabled: Boolean = false,
+    /** True when permission IS enabled in Settings, but Android killed/stopped the service ("stopped working"). */
+    val serviceMalfunctioning: Boolean = false,
+    /** True when Battery Optimization is disabled/unrestricted for Lastic. */
+    val batteryUnrestricted: Boolean = false,
     val overlayGranted: Boolean = false,
     val practiceMonitorActive: Boolean = false,
     val blockedContextActive: Boolean = false,
@@ -28,21 +37,73 @@ data class ProtectionState(
 }
 
 object ProtectionMonitor {
+    private const val BLOCKER_CLASS_SIMPLE = "EmberBlockerAccessibilityService"
+    private const val BLOCKER_CLASS_FQN = "com.example.protection.EmberBlockerAccessibilityService"
+
     private val _state = MutableStateFlow(ProtectionState())
     val state: StateFlow<ProtectionState> = _state.asStateFlow()
 
+    /**
+     * Pure parser for Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES (colon-separated components).
+     * Handles both full ("pkg/com.example.protection.EmberBlockerAccessibilityService")
+     * and short ("pkg/.protection.EmberBlockerAccessibilityService") formats safely.
+     */
+    internal fun containsBlockerComponent(enabledServicesValue: String?, packageName: String): Boolean {
+        if (enabledServicesValue.isNullOrBlank() || packageName.isBlank()) return false
+        return enabledServicesValue
+            .split(':')
+            .asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .any { entry ->
+                val slashIdx = entry.indexOf('/')
+                if (slashIdx <= 0 || slashIdx >= entry.lastIndex) return@any false
+                val pkg = entry.substring(0, slashIdx)
+                val cls = entry.substring(slashIdx + 1)
+                pkg == packageName && (
+                    cls == BLOCKER_CLASS_FQN ||
+                        cls.endsWith(".$BLOCKER_CLASS_SIMPLE") ||
+                        cls == BLOCKER_CLASS_SIMPLE
+                    )
+            }
+    }
+
     fun refreshPermissions(context: Context) {
-        val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
-        val enabledServices = am?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-            ?: emptyList()
-        val serviceActive = enabledServices.any {
-            it.resolveInfo?.serviceInfo?.packageName == context.packageName &&
-                it.resolveInfo?.serviceInfo?.name?.contains("EmberBlockerAccessibilityService") == true
-        }
+        val pkg = context.packageName
+        val serviceInActiveList = runCatching {
+            val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+            val enabledServices = am?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                ?: emptyList()
+            enabledServices.any {
+                it.resolveInfo?.serviceInfo?.packageName == pkg &&
+                    it.resolveInfo?.serviceInfo?.name?.contains(BLOCKER_CLASS_SIMPLE) == true
+            }
+        }.getOrDefault(false)
+
+        val settingEnabled = runCatching {
+            val raw = Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            )
+            containsBlockerComponent(raw, pkg)
+        }.getOrDefault(serviceInActiveList)
+
+        val isConnectedNow = EmberBlockerAccessibilityService.isServiceConnected
+        val isActuallyRunning = isConnectedNow || (serviceInActiveList && settingEnabled)
+        val malfunctioning = settingEnabled && !isActuallyRunning
+
+        val ignoringBatteryOpt = runCatching {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.isIgnoringBatteryOptimizations(pkg) == true
+        }.getOrDefault(false)
+
         _state.update {
             it.copy(
-                accessibilityEnabled = serviceActive,
-                overlayGranted = serviceActive
+                accessibilityEnabled = isActuallyRunning,
+                accessibilitySettingEnabled = settingEnabled || serviceInActiveList,
+                serviceMalfunctioning = malfunctioning,
+                batteryUnrestricted = ignoringBatteryOpt,
+                overlayGranted = isActuallyRunning
             )
         }
     }

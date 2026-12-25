@@ -83,6 +83,7 @@ import com.example.data.model.UserProfile
 import com.example.data.repo.EmberRepository
 import com.example.protection.EmberBlockerAccessibilityService
 import com.example.protection.ProtectionMonitor
+import com.example.ui.components.AdMobBannerBar
 import com.example.ui.components.ClickVfxHost
 import com.example.ui.components.EmberBottomNavBar
 import com.example.ui.components.StickerButton
@@ -513,11 +514,11 @@ private fun AuthenticatedEmberShell(
 
                 var showPermissionWizard by remember { mutableStateOf(false) }
 
-                // Prompt user once right after onboarding if Incognito Blocker isn't enabled yet
-                LaunchedEffect(profile.onboardingCompleted, localPrefs.permissionWizardDismissed, protection.accessibilityEnabled) {
+                // Prompt user once right after onboarding if Incognito Blocker permission hasn't been granted yet
+                LaunchedEffect(profile.onboardingCompleted, localPrefs.permissionWizardDismissed, protection.accessibilitySettingEnabled) {
                     if (profile.onboardingCompleted &&
                         !localPrefs.permissionWizardDismissed &&
-                        !protection.accessibilityEnabled
+                        !protection.accessibilitySettingEnabled
                     ) {
                         showPermissionWizard = true
                     }
@@ -572,17 +573,22 @@ private fun AuthenticatedEmberShell(
                             enter = slideInVertically { it } + fadeIn(tween(200)),
                             exit = slideOutVertically { it } + fadeOut(tween(150))
                         ) {
-                            EmberBottomNavBar(
-                                currentRoute = currentRoute,
-                                onNavigate = { dest ->
-                                    viewModel.soundEngine.playTap()
-                                    navController.navigate(dest) {
-                                        popUpTo("home") { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                if (!profile.proActive) {
+                                    AdMobBannerBar(modifier = Modifier.fillMaxWidth())
                                 }
-                            )
+                                EmberBottomNavBar(
+                                    currentRoute = currentRoute,
+                                    onNavigate = { dest ->
+                                        viewModel.soundEngine.playTap()
+                                        navController.navigate(dest) {
+                                            popUpTo("home") { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                )
+                            }
                         }
                     },
                     snackbarHost = {

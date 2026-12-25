@@ -31,6 +31,7 @@ import com.example.data.model.MascotStyle
 import com.example.data.model.SoundPack
 import com.example.data.model.UserProfile
 import com.example.protection.EmberBlockerAccessibilityService
+import com.example.protection.ProtectionMonitor
 import com.example.ui.screens.PianoTrack
 import com.example.ui.screens.RhythmDifficulty
 import com.example.ui.screens.WordleEngine
@@ -604,12 +605,20 @@ class HonestyEngineTest {
     @Test
     fun `admob unit routing and error diagnostic mapping cover codes, timeout, and clipboard export`() {
         assertEquals(
-            AdMobErrorMapper.TEST_REWARDED_AD_UNIT_ID,
-            AdMobErrorMapper.activeAdUnitId(isDebug = true)
+            AdMobErrorMapper.LIVE_REWARDED_AD_UNIT_ID,
+            AdMobErrorMapper.activeAdUnitId()
         )
         assertEquals(
-            AdMobErrorMapper.LIVE_REWARDED_AD_UNIT_ID,
-            AdMobErrorMapper.activeAdUnitId(isDebug = false)
+            AdMobErrorMapper.TEST_REWARDED_AD_UNIT_ID,
+            AdMobErrorMapper.activeAdUnitId(useLiveRewarded = false)
+        )
+        assertEquals(
+            AdMobErrorMapper.TEST_BANNER_AD_UNIT_ID,
+            AdMobErrorMapper.activeBannerAdUnitId()
+        )
+        assertEquals(
+            AdMobErrorMapper.LIVE_APP_ID,
+            AdMobErrorMapper.APP_ID
         )
 
         val internal = AdMobErrorMapper.fromErrorDetails(
@@ -649,7 +658,8 @@ class HonestyEngineTest {
             message = "No ad config.",
             responseId = "resp-abc-123",
             adUnitId = AdMobErrorMapper.LIVE_REWARDED_AD_UNIT_ID,
-            isTestMode = false
+            isTestMode = false,
+            responseInfo = """{"Response ID":"resp-abc-123","Adapter":"AdMob"}"""
         )
         assertEquals("ERROR_CODE_NO_FILL", noFillLive.codeName)
         assertTrue(noFillLive.tip.contains("24–48 hours"))
@@ -657,6 +667,7 @@ class HonestyEngineTest {
         assertTrue(copied.contains("LIVE UNIT"))
         assertTrue(copied.contains(AdMobErrorMapper.LIVE_REWARDED_AD_UNIT_ID))
         assertTrue(copied.contains("resp-abc-123"))
+        assertTrue(copied.contains("Response Info:"))
         assertTrue(copied.contains("ERROR_CODE_NO_FILL"))
 
         val unknown = AdMobErrorMapper.fromErrorDetails(
@@ -679,6 +690,31 @@ class HonestyEngineTest {
         assertEquals(AdMobErrorMapper.ERROR_CODE_TIMEOUT, timeout.code)
         assertEquals("ERROR_CODE_LOAD_TIMEOUT", timeout.codeName)
         assertTrue(timeout.summary.contains("15s"))
+    }
+
+    @Test
+    fun `accessibility settings parser detects short and full component names accurately`() {
+        val pkg = "com.aistudio.emberprotocol.mzvqkx"
+        assertTrue(
+            ProtectionMonitor.containsBlockerComponent(
+                "com.other/.Service:$pkg/com.example.protection.EmberBlockerAccessibilityService",
+                pkg
+            )
+        )
+        assertTrue(
+            ProtectionMonitor.containsBlockerComponent(
+                "$pkg/.protection.EmberBlockerAccessibilityService",
+                pkg
+            )
+        )
+        assertFalse(
+            ProtectionMonitor.containsBlockerComponent(
+                "com.other.app/com.example.protection.EmberBlockerAccessibilityService",
+                pkg
+            )
+        )
+        assertFalse(ProtectionMonitor.containsBlockerComponent("", pkg))
+        assertFalse(ProtectionMonitor.containsBlockerComponent(null, pkg))
     }
 }
 
